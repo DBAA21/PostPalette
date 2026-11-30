@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PostPalette · 帖子配图工作台</title>
+  <title>PostPalette · Post Image Workspace</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
   <script src="photo.js" defer></script>
@@ -11,176 +11,176 @@
 <body>
   <header class="top"><div class="shell bar">
     <div class="brand"><span class="logo" aria-hidden="true">✦</span> PostPalette</div>
-    <span class="badge" id="connection">检查本地服务…</span>
+    <span class="badge" id="connection">Checking local service…</span>
   </div></header>
   <main class="shell">
     <section class="intro">
-      <h1>给你的帖子<span>配张梗图。</span></h1>
-      <p>贴上一段文字，找适合的网络梗图，或为这段经历生成一张配图。</p>
+      <h1>Find a meme <span>for your post.</span></h1>
+      <p>Paste some text to find a fitting internet meme, or generate an image for the moment.</p>
     </section>
     <div class="workspace">
       <section class="card editor">
-        <h2>帖子内容</h2>
-        <label for="post">原文</label>
-        <textarea id="post" rows="5" maxlength="1000" placeholder="输入或粘贴一段帖子…"></textarea>
-        <div class="input-footer"><button id="sample" class="link" type="button">试用示例 ↗</button><span id="count">0 / 1000</span></div>
+        <h2>Post</h2>
+        <label for="post">Original text</label>
+        <textarea id="post" rows="5" maxlength="1000" placeholder="Type or paste a post… (Chinese posts are accepted too)"></textarea>
+        <div class="input-footer"><button id="sample" class="link" type="button">Try an example ↗</button><span id="count">0 / 1000</span></div>
         <details class="photo-tools" id="photo-workspace">
-          <summary>从照片开始写推文</summary>
-          <p class="hint" id="photo-model-status">正在检查本机照片分析…</p>
+          <summary>Start from a photo</summary>
+          <p class="hint" id="photo-model-status">Checking local photo analysis…</p>
           <section class="photo-step" aria-labelledby="photo-upload-title">
-            <h3 id="photo-upload-title"><span class="step-number">1</span> 添加照片</h3>
-            <label class="field-label" for="photo-file">JPEG / PNG / WebP，最多 8 MB</label>
+            <h3 id="photo-upload-title"><span class="step-number">1</span> Add a photo</h3>
+            <label class="field-label" for="photo-file">JPEG / PNG / WebP, up to 8 MB</label>
             <input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp">
-            <img id="photo-preview" hidden alt="你上传的照片预览">
-            <button id="photo-analyze" class="secondary" type="button">分析照片</button>
-            <p id="photo-feedback" class="hint" role="status">一次分析活动、物体和人物，照片只发送到本机。</p>
+            <img id="photo-preview" hidden alt="Preview of your uploaded photo">
+            <button id="photo-analyze" class="secondary" type="button">Analyze photo</button>
+            <p id="photo-feedback" class="hint" role="status">Analyzes activity, objects and people in one pass. The photo is only sent to this computer.</p>
           </section>
           <section class="photo-step" aria-labelledby="photo-review-title">
-            <h3 id="photo-review-title"><span class="step-number">2</span> 核对写作线索</h3>
-            <label class="field-label" for="activity-choice">主要活动</label>
+            <h3 id="photo-review-title"><span class="step-number">2</span> Review writing clues</h3>
+            <label class="field-label" for="activity-choice">Main activity</label>
             <select id="activity-choice">
-              <option value="">不确定／不添加活动</option>
-              <option value="eating">吃东西</option><option value="drinking">喝东西</option>
-              <option value="running">跑步</option><option value="cycling">骑自行车</option>
-              <option value="clapping">鼓掌</option><option value="sitting">坐着</option>
-              <option value="using_laptop">使用笔记本电脑</option><option value="hugging">拥抱</option>
+              <option value="">Not sure / no activity</option>
+              <option value="eating">Eating</option><option value="drinking">Drinking</option>
+              <option value="running">Running</option><option value="cycling">Cycling</option>
+              <option value="clapping">Clapping</option><option value="sitting">Sitting</option>
+              <option value="using_laptop">Using a laptop</option><option value="hugging">Hugging</option>
             </select>
-            <p class="hint" id="activity-note">可手动选择；不属于这 8 类的活动请写在补充说明中。</p>
-            <p class="field-label photo-label-title">主要物体</p>
-            <div id="photo-tags" aria-label="照片物体线索">
-              <div id="photo-selected-tags" class="photo-tag-list" aria-label="已选择的物体"></div>
-              <p class="hint" id="photo-tags-empty">尚未选择物体，可以展开添加。</p>
+            <p class="hint" id="activity-note">You can choose one manually; describe activities outside these 8 in the notes.</p>
+            <p class="field-label photo-label-title">Main objects</p>
+            <div id="photo-tags" aria-label="Photo object clues">
+              <div id="photo-selected-tags" class="photo-tag-list" aria-label="Selected objects"></div>
+              <p class="hint" id="photo-tags-empty">No objects selected yet. Expand below to add some.</p>
               <details id="photo-more-tags">
-                <summary>添加或修改物体</summary>
-                <label class="sr-only" for="photo-filter">筛选物体</label>
-                <input id="photo-filter" type="search" placeholder="搜索物体，例如：猫、手机、pizza">
-                <div id="photo-other-tags" class="photo-tag-list" aria-label="其他可选物体"></div>
+                <summary>Add or change objects</summary>
+                <label class="sr-only" for="photo-filter">Filter objects</label>
+                <input id="photo-filter" type="search" placeholder="Search objects, e.g. cat, phone, pizza">
+                <div id="photo-other-tags" class="photo-tag-list" aria-label="Other available objects"></div>
               </details>
             </div>
             <details class="photo-inspection" id="photo-analysis-details">
-              <summary>查看识别详情与人物候选</summary>
-              <h4>活动候选</h4><p class="hint" id="activity-details">分析后显示候选分数；分数不是正确概率。</p>
-              <h4>人物候选（实验）</h4>
-              <p class="hint" id="people-status">人数、姿态和表情可能误判，人物描述默认不加入写作。</p>
-              <canvas id="people-overlay" hidden aria-label="人物候选框预览"></canvas>
+              <summary>Recognition details and people candidates</summary>
+              <h4>Activity candidates</h4><p class="hint" id="activity-details">Candidate scores appear after analysis; scores are not probabilities of being correct.</p>
+              <h4>People candidates (experimental)</h4>
+              <p class="hint" id="people-status">Count, pose and expression may be wrong. People descriptions are not used for writing by default.</p>
+              <canvas id="people-overlay" hidden aria-label="People candidate boxes preview"></canvas>
               <div id="people-results"></div>
-              <button id="use-people" class="link" type="button" hidden>将人物候选加入补充说明</button>
-              <h4>分析状态</h4><ul class="hint" id="photo-analysis-status"><li>尚未分析照片。</li></ul>
+              <button id="use-people" class="link" type="button" hidden>Add people candidates to notes</button>
+              <h4>Analysis status</h4><ul class="hint" id="photo-analysis-status"><li>No photo analyzed yet.</li></ul>
             </details>
-            <label class="field-label" for="photo-context">补充说明（可选）</label>
-            <textarea id="photo-context" maxlength="500" rows="3" placeholder="例如：今天和室友去烧烤。也可以直接写你确认的人数、动作或地点。"></textarea>
-            <p class="hint">只使用你确认的线索。人物关系、真实心情和具体地点请自行补充。</p>
+            <label class="field-label" for="photo-context">Notes (optional)</label>
+            <textarea id="photo-context" maxlength="500" rows="3" placeholder="e.g. Barbecue with my roommate today. You can also state the number of people, actions or place you have confirmed."></textarea>
+            <p class="hint">Only clues you confirm are used. Add relationships, real feelings and specific places yourself.</p>
           </section>
           <section class="photo-step photo-compose" aria-labelledby="photo-compose-title">
-            <h3 id="photo-compose-title"><span class="step-number">3</span> 生成推文</h3>
-            <p class="hint" id="photo-review-summary" aria-live="polite">选择活动、物体，或填写补充说明。</p>
-            <label class="field-label" for="photo-style">推文风格</label>
-            <select id="photo-style"><option value="concise">简洁</option><option value="humor">幽默</option><option value="expand">展开表达</option></select>
-            <label class="check photo-confirm"><input id="photo-confirm" type="checkbox"> 我已核对以上线索，确认用于写作</label>
-            <button id="photo-write" class="primary" type="button" disabled>生成 3 个推文草稿</button>
-            <p class="hint">Qwen 只接收已确认的文字线索，草稿仍需检查和编辑。</p>
+            <h3 id="photo-compose-title"><span class="step-number">3</span> Write the post</h3>
+            <p class="hint" id="photo-review-summary" aria-live="polite">Choose an activity or objects, or write some notes.</p>
+            <label class="field-label" for="photo-style">Post style</label>
+            <select id="photo-style"><option value="concise">Concise</option><option value="humor">Humorous</option><option value="expand">Expanded</option></select>
+            <label class="check photo-confirm"><input id="photo-confirm" type="checkbox"> I have reviewed these clues and confirm them for writing</label>
+            <button id="photo-write" class="primary" type="button" disabled>Generate 3 post drafts</button>
+            <p class="hint">Qwen only receives the text clues you confirmed. Drafts still need checking and editing.</p>
           </section>
           <div id="photo-drafts" aria-live="polite"></div>
         </details>
-        <button class="primary" id="analyze" type="button">✦ 推荐梗图</button>
+        <button class="primary" id="analyze" type="button">✦ Recommend memes</button>
         <p class="hint reason" id="analyze-reason"></p>
         <section class="writing-tools" aria-labelledby="writing-title">
-          <h3 id="writing-title">完善帖子</h3>
-          <label class="field-label" for="rewrite-style">改写风格</label>
+          <h3 id="writing-title">Polish your post</h3>
+          <label class="field-label" for="rewrite-style">Rewrite style</label>
           <select id="rewrite-style">
-            <option value="expand">扩写：表达更完整</option>
-            <option value="humor">幽默：轻松一点</option>
-            <option value="concise">简洁：精炼表达</option>
+            <option value="expand">Expand: fuller wording</option>
+            <option value="humor">Humor: lighter tone</option>
+            <option value="concise">Concise: tighter wording</option>
           </select>
           <div class="output-actions">
-            <button class="secondary" id="rewrite-post" type="button">生成 3 个版本</button>
-            <button class="secondary" id="find-references" type="button">找相似参考</button>
+            <button class="secondary" id="rewrite-post" type="button">Generate 3 versions</button>
+            <button class="secondary" id="find-references" type="button">Find similar references</button>
           </div>
-          <p class="hint">改写由本地 Qwen 完成，首次加载较慢。请核对事实后使用；替换帖子后可恢复替换前原文。</p>
-          <button id="restore-post" class="link" type="button" hidden>恢复替换前原文</button>
+          <p class="hint">Rewrites run on local Qwen; the first load is slow. Check facts before using a version. After replacing your post you can restore the previous text.</p>
+          <button id="restore-post" class="link" type="button" hidden>Restore previous text</button>
           <div id="rewrite-results" aria-live="polite"></div>
-          <p class="hint" id="reference-info">参考库为 24 条 AI 编写的项目示例，非真实用户帖子或实时网络搜索；按词面相似度检索。</p>
+          <p class="hint" id="reference-info">The reference library holds 24 AI-written project examples, not real user posts or live web search; matching is by word overlap.</p>
           <div id="reference-results" aria-live="polite"></div>
         </section>
         <div class="recommendations">
-          <h3>推荐结果</h3>
-          <p class="hint" id="meme-info">从完整热门目录匹配梗图；自动避开最近看过的模板。</p>
+          <h3>Recommendations</h3>
+          <p class="hint" id="meme-info">Matches memes from the full popular catalog and skips templates you saw recently.</p>
           <div id="memes" class="memes"></div>
-          <button id="refresh-memes" class="secondary" type="button" disabled>换一批梗图</button>
-          <p class="hint" id="sentiment">推荐结果来自 Imgflip，可以打开来源或复制图片链接。</p>
-          <label class="check"><input id="use-sentiment" type="checkbox" checked> 使用情绪模型辅助推荐</label>
+          <button id="refresh-memes" class="secondary" type="button" disabled>Refresh memes</button>
+          <p class="hint" id="sentiment">Recommendations come from Imgflip. You can open the source or copy the image link.</p>
+          <label class="check"><input id="use-sentiment" type="checkbox" checked> Use emotion model</label>
           <p class="hint reason" id="emotion-reason"></p>
         </div>
       </section>
       <section class="card output">
-        <h2>图片工作台</h2>
-        <label for="generator" class="field-label">生成方式</label>
+        <h2>Image workspace</h2>
+        <label for="generator" class="field-label">Generation mode</label>
         <select id="generator">
-          <option value="scene">GPT 场景配图</option>
-          <option value="doodle">涂鸦贴纸</option>
+          <option value="scene">GPT scene image</option>
+          <option value="doodle">Doodle sticker</option>
         </select>
         <div id="scene-options">
-          <p class="hint" id="api-status">正在检查图像 API 配置…</p>
-          <button id="build-prompt" class="secondary" type="button">① 根据帖子生成提示词</button>
+          <p class="hint" id="api-status">Checking image API configuration…</p>
+          <button id="build-prompt" class="secondary" type="button">① Build prompt from post</button>
           <p class="hint reason" id="build-reason"></p>
-          <p class="hint" id="prompt-info">先填写左侧帖子，再生成并检查提示词。</p>
-          <details id="prompt-details" hidden><summary>查看模型生成的场景草稿</summary><p class="hint" id="prompt-draft"></p></details>
-          <label for="scene-prompt" class="field-label category-label">发送给 GPT 的提示词（可编辑）</label>
-          <textarea id="scene-prompt" rows="5" maxlength="4000" placeholder="点击上方按钮生成，或输入你自己的画面描述。"></textarea>
-          <p class="hint">点击「生成图片」会将此提示词发送至 OpenAI，按 API 用量计费。输出 1024×1024，生成内容可能与事实有差异。</p>
+          <p class="hint" id="prompt-info">Write a post on the left first, then build and review the prompt.</p>
+          <details id="prompt-details" hidden><summary>View the model's scene draft</summary><p class="hint" id="prompt-draft"></p></details>
+          <label for="scene-prompt" class="field-label category-label">Prompt sent to GPT (editable)</label>
+          <textarea id="scene-prompt" rows="5" maxlength="4000" placeholder="Build it with the button above, or describe the scene yourself."></textarea>
+          <p class="hint">Clicking “Generate image” sends this prompt to OpenAI and is billed by API usage. Output is 1024×1024 and may not match the facts.</p>
         </div>
         <div id="doodle-options" hidden>
-        <label for="caption" class="field-label">配文</label>
-        <textarea id="caption" rows="2" maxlength="160" placeholder="推荐梗图时会一起拟好，配文可编辑和复制。"></textarea>
-        <button id="copy-caption" class="link" type="button">复制配文</button>
-        <label for="doodle-model" class="field-label category-label">生成模型</label>
+        <label for="caption" class="field-label">Caption</label>
+        <textarea id="caption" rows="2" maxlength="160" placeholder="Drafted together with meme recommendations; edit and copy as you like."></textarea>
+        <button id="copy-caption" class="link" type="button">Copy caption</button>
+        <label for="doodle-model" class="field-label category-label">Doodle model</label>
         <select id="doodle-model">
-          <option value="vae">条件 VAE（自训）</option>
-          <option value="gan">条件 GAN（自训）</option>
+          <option value="vae">Conditional VAE</option>
+          <option value="gan">Conditional GAN</option>
         </select>
-        <p class="hint">两种画法都在本机 CPU 运行，都从零训练，共用同一套挑选与排版流程。</p>
-        <label for="category" class="field-label category-label">涂鸦类别</label>
+        <p class="hint">Both models were trained from scratch, run on the local CPU, and share the same selection and layout steps.</p>
+        <label for="category" class="field-label category-label">Doodle category</label>
         <select id="category">
-          <option value="smiley face">笑脸</option>
-          <option value="cat">猫</option>
-          <option value="coffee cup">咖啡杯</option>
-          <option value="sun">太阳</option>
-          <option value="flower">花</option>
-          <option value="birthday cake">生日蛋糕</option>
+          <option value="smiley face">Smiley face</option>
+          <option value="cat">Cat</option>
+          <option value="coffee cup">Coffee cup</option>
+          <option value="sun">Sun</option>
+          <option value="flower">Flower</option>
+          <option value="birthday cake">Birthday cake</option>
         </select>
-        <p class="hint">图像由类别和种子控制，配文可单独复制。</p>
+        <p class="hint">The image is controlled by category and seed; the caption is copied separately.</p>
         <div class="image-options">
-          <label class="field-label" for="color">线条颜色
+          <label class="field-label" for="color">Line color
             <select id="color">
-              <option value="#5936b8">紫色</option>
-              <option value="#25203c">墨色</option>
-              <option value="#d94f88">粉色</option>
+              <option value="#5936b8">Purple</option>
+              <option value="#25203c">Ink</option>
+              <option value="#d94f88">Pink</option>
             </select>
           </label>
         </div>
         <fieldset class="switch">
-          <legend class="sr-only">图片类型</legend>
-          <label><input type="radio" name="format" value="cover" checked><span>配图</span></label>
-          <label><input type="radio" name="format" value="sticker"><span>透明贴纸</span></label>
+          <legend class="sr-only">Image type</legend>
+          <label><input type="radio" name="format" value="cover" checked><span>Cover</span></label>
+          <label><input type="radio" name="format" value="sticker"><span>Transparent sticker</span></label>
         </fieldset>
         </div>
         <div id="seed-options" hidden>
-        <label class="field-label category-label" for="seed">涂鸦种子</label>
-        <input id="seed" type="number" min="0" max="4294967295" step="1" placeholder="留空随机">
+        <label class="field-label category-label" for="seed">Doodle seed</label>
+        <input id="seed" type="number" min="0" max="4294967295" step="1" placeholder="Leave empty for random">
         </div>
         <div id="preview" class="preview">
-          <img id="art" hidden alt="根据描述生成的图片">
-          <div id="placeholder"><strong aria-hidden="true">✦</strong><p>生成后的图片会显示在这里</p></div>
+          <img id="art" hidden alt="Image generated from the description">
+          <div id="placeholder"><strong aria-hidden="true">✦</strong><p>Your generated image will appear here</p></div>
         </div>
         <div class="output-actions">
-          <button class="secondary" id="generate" type="button">生成图片</button>
-          <button class="secondary" id="download" type="button" disabled>↓ 下载 PNG</button>
+          <button class="secondary" id="generate" type="button">Generate image</button>
+          <button class="secondary" id="download" type="button" disabled>↓ Download PNG</button>
         </div>
         <p class="hint reason" id="generate-reason"></p>
       </section>
     </div>
     <p id="status" class="status" role="status"></p>
-    <footer>梗图推荐与提示词模型在本机 CPU 运行。中文由本地 Qwen 翻译。场景配图调用外部 GPT Image API；涂鸦使用自训 VAE/CNN。</footer>
+    <footer>Meme recommendation and the prompt model run on the local CPU. Chinese posts are translated by local Qwen. Scene images use the external GPT Image API; doodles use the self-trained VAE/GAN and CNN.</footer>
   </main>
 </body>
 </html>

@@ -1,31 +1,35 @@
-# 已暂停：COCO 文本条件场景扩散实验
+# Paused: COCO text-conditioned scene diffusion experiment
 
-本目录是从零训练的 COCO 文本条件场景扩散模型（随机初始化 RGB U-Net + 文本条件），
-当前已暂停，网页主线不调用这里的任何代码。
+This directory holds a text-conditioned COCO scene diffusion model trained from scratch (a randomly
+initialized RGB U-Net plus text conditioning). The experiment is paused, and the web app's main path
+does not call any code here.
 
-暂停原因：
-- 在开发机（Windows / Blackwell GPU）上训练和采样时反复出现 CUDA / cuDNN 执行错误和显示驱动重置，
-  本地 GPU 工作负载因此暂停。
-- 原生输出只有 64×64，初次 1–2 小时训练不能保证遵循复杂描述，早期采样有明显噪声伪影。
-- 小组改为由外部 GPT Image API 生成场景配图（见根目录 `image_api.py`），原 `/api/scene` 接口已删除。
+Why it is paused:
+- On the development machine (Windows / Blackwell GPU), training and sampling repeatedly hit CUDA / cuDNN
+  execution errors and display-driver resets, so local GPU workloads were paused.
+- The native output is only 64×64, an initial 1–2 hours of training cannot guarantee that complex
+  descriptions are followed, and early samples had obvious noise artifacts.
+- The group switched to generating scene images with the external GPT Image API (see `image_api.py` in
+  the repository root); the old `/api/scene` endpoint has been removed.
 
-当前主线（`server.py`、`models.py`、`scratch/prompt_model.py` 及 emotion / cnn / vae 推理）
-不 import 本目录的任何模块。
+The main path (`server.py`, `models.py`, `scratch/prompt_model.py`, and emotion / cnn / vae inference)
+does not import any module in this directory.
 
-唯一的间接关系：`coco_prepare.py` 生成的 `data/coco/{train,val,test}.json`
-是 GRU 提示词模型训练（`scratch/prompt_train.py`）的输入数据。只做推理时不需要它。
-需要重新准备这份数据时运行：
+The only indirect link: `data/coco/{train,val,test}.json`, produced by `coco_prepare.py`, is the input
+data for training the GRU prompt model (`scratch/prompt_train.py`). It is not needed for inference only.
+To prepare that data again, run:
 
     python -m scratch.experiments.coco_prepare --train-images 20000 --val-images 500 --test-images 500
 
-| 文件 | 作用 |
+| File | Purpose |
 |---|---|
-| `coco_prepare.py` | 下载 COCO 2017 标注和图片，划分 train/val/test |
-| `coco_features.py` | 用 Qwen 预计算描述的语言特征 |
-| `photo_diffusion.py` | U-Net 结构、噪声计划、DDPM 采样 |
-| `coco_train.py` | 扩散模型训练 |
-| `run_scene_training.py` | 分段训练启动器（规避上述 cuDNN 错误） |
-| `coco_evaluate.py` | 测试集评估 |
+| `coco_prepare.py` | Download COCO 2017 annotations and images; split train/val/test |
+| `coco_features.py` | Precompute language features of the descriptions with Qwen |
+| `photo_diffusion.py` | U-Net architecture, noise schedule, DDPM sampling |
+| `coco_train.py` | Diffusion model training |
+| `run_scene_training.py` | Segmented training launcher (works around the cuDNN errors above) |
+| `coco_evaluate.py` | Test-set evaluation |
 
-原有的训练命令和参数记录见根目录 `README.txt` 末尾的“历史实验”一节。
-所有命令的模块路径已从 `scratch.coco_*` 改为 `scratch.experiments.coco_*`。
+The original training commands and parameters are recorded in the "Historical experiment (paused)"
+section (section 6) at the end of `README.txt` in the repository root.
+All module paths in those commands changed from `scratch.coco_*` to `scratch.experiments.coco_*`.

@@ -50,8 +50,8 @@ class PeopleTests(unittest.TestCase):
              patch('people_analysis.detections',return_value=[people]):
             r=analyze_people(stream.getvalue())
         self.assertEqual(r['count_estimate'],2)
-        self.assertIn('是否为合影需要确认',r['summary'])
-        self.assertNotIn('朋友',r['summary'])
+        self.assertIn('confirm whether this is a group photo',r['summary'])
+        self.assertNotIn('friend',r['summary'])
         self.assertTrue(all(p['expression'] is None for p in r['people']))
 
     def test_unfinished_detector_does_not_guess_a_count(self):

@@ -44,7 +44,7 @@ def missing_dependencies():
 def field(data, name, limit):
     value = data.get(name)
     if not isinstance(value, str) or not 1 <= len(value.strip()) <= limit:
-        raise ValueError(f"{name} 必须是 1–{limit} 个字符。")
+        raise ValueError(f"{name} must be 1–{limit} characters.")
     return value.strip()
 
 
@@ -72,7 +72,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if host in hosts and (origin is None or origin == f"http://{host}"):
             return True
-        self.send_json({"error": "请从本地工作台发起请求。"}, HTTPStatus.FORBIDDEN)
+        self.send_json({"error": "Send requests from the local workspace."}, HTTPStatus.FORBIDDEN)
         return False
 
     def do_GET(self):
@@ -96,20 +96,20 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
                 "daily_activity": activity_status(),
             })
         else:
-            self.send_json({"error": "路径不存在。"}, HTTPStatus.NOT_FOUND)
+            self.send_json({"error": "Path not found."}, HTTPStatus.NOT_FOUND)
 
     def read_payload(self):
         if self.headers.get_content_type() != "application/json":
-            raise ValueError("请求必须使用 JSON。")
+            raise ValueError("The request must use JSON.")
         size = int(self.headers.get("Content-Length", "0"))
         if not 1 <= size <= 16384:
-            raise ValueError("请求长度超出范围。")
+            raise ValueError("The request size is out of range.")
         try:
             data = json.loads(self.rfile.read(size))
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise ValueError("请求不是有效的 JSON。") from error
+            raise ValueError("The request is not valid JSON.") from error
         if not isinstance(data, dict):
-            raise ValueError("请求必须是 JSON 对象。")
+            raise ValueError("The request must be a JSON object.")
         return data
 
     def do_POST(self):
@@ -117,19 +117,19 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             return
         path = urlsplit(self.path).path
         if path not in ("/api/suggest", "/api/image", "/api/prompt", "/api/gpt-image", "/api/rewrite", "/api/references", "/api/photo-tags", "/api/photo-post", "/api/photo-people", "/api/photo-activity", "/api/photo-analyze"):
-            self.send_json({"error": "路径不存在。"}, HTTPStatus.NOT_FOUND)
+            self.send_json({"error": "Path not found."}, HTTPStatus.NOT_FOUND)
             return
 
         try:
             if path in ("/api/photo-tags", "/api/photo-people", "/api/photo-activity", "/api/photo-analyze"):
                 if self.headers.get_content_type() not in ("image/jpeg", "image/png", "image/webp"):
-                    raise ValueError("请上传 JPEG、PNG 或 WebP 照片。")
+                    raise ValueError("Upload a JPEG, PNG or WebP photo.")
                 size = int(self.headers.get("Content-Length", "0"))
                 if not 1 <= size <= 8 * 1024 * 1024:
-                    raise ValueError("照片必须小于等于 8 MB。")
+                    raise ValueError("The photo must be 8 MB or smaller.")
                 content = self.rfile.read(size)
                 if len(content) != size:
-                    raise ValueError("照片上传不完整，请重试。")
+                    raise ValueError("The photo upload was incomplete. Please try again.")
                 handler={"/api/photo-people":analyze_people,"/api/photo-tags":recognize_photo,"/api/photo-activity":recognize_activity,"/api/photo-analyze":analyze_photo}[path]
                 self.send_json(handler(content))
                 return
@@ -146,7 +146,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
                 post = field(data, "post", 1000)
                 style = data.get("style", "expand")
                 if not isinstance(style, str) or style not in ("expand", "humor", "concise"):
-                    raise ValueError("请选择有效的改写风格。")
+                    raise ValueError("Choose a valid rewrite style.")
                 self.ensure_dependencies()
                 self.send_json(rewrite_post(post, style))
                 return
@@ -164,7 +164,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
                 post = field(data, "post", 1000)
                 use_sentiment = data.get("use_sentiment", True)
                 if type(use_sentiment) is not bool:
-                    raise ValueError("情绪参考选项必须是布尔值。")
+                    raise ValueError("use_sentiment must be a boolean.")
                 exclude_ids = validate_exclusions(data.get("exclude_ids", []))
                 self.ensure_dependencies()
                 result = suggest(post, use_sentiment, exclude_ids)
@@ -177,13 +177,13 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             seed = data.get("seed")
             generator = data.get("generator", "vae")
             if category not in CATEGORIES or color not in ("#5936b8", "#25203c", "#d94f88") or mode not in ("cover", "sticker"):
-                raise ValueError("请选择有效的涂鸦类别、颜色和图片类型。")
+                raise ValueError("Choose a valid doodle category, color and image type.")
             if generator not in DOODLE_GENERATORS:
-                raise ValueError("请选择有效的涂鸦生成模型。")
+                raise ValueError("Choose a valid doodle generator.")
             if seed is None:
                 seed = randbelow(2**32)
             if type(seed) is not int or not 0 <= seed < 2**32:
-                raise ValueError("种子必须是 0 至 4294967295 之间的整数。")
+                raise ValueError("The seed must be an integer from 0 to 4294967295.")
             self.ensure_dependencies()
             image, score = generate_image(category, color, mode == "sticker", seed, generator=generator)
             self.send_bytes(image, "image/png", **{"X-Image-Seed": seed, "X-Category-Score": f"{score:.4f}"})
@@ -198,13 +198,13 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             self.send_json({"error": str(error)}, HTTPStatus.SERVICE_UNAVAILABLE)
         except Exception:
             logging.exception("Unexpected inference error (%s)", path)
-            self.send_json({"error": "本地推理失败，请查看启动终端。"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+            self.send_json({"error": "Local inference failed. Check the server terminal."}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     @staticmethod
     def ensure_dependencies():
         missing = missing_dependencies()
         if missing:
-            raise ModelError("缺少本地依赖：" + ", ".join(missing) + "。请按运行说明安装。")
+            raise ModelError("Missing local dependencies: " + ", ".join(missing) + ". Install them as described in the README.")
 
 
 def main():

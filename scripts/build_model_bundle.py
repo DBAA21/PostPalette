@@ -103,25 +103,26 @@ def build(tasks, filename, commit, tag, experimental=False):
                 "experimental": experimental, "models": models,
                 "validation": "weights_only CPU load, strict state_dict, finite forward output, per-file SHA-256 and ZIP CRC",
                 "files": [{"path": name, "bytes": len(data), "sha256": sha256(data).hexdigest()} for name, data in files.items()]}
-    notes = f"""PostPalette {tag} — {'历史实验包（可选）' if experimental else '当前功能模型包'}
-对应源码：{commit}
-模型：{', '.join(tasks)}
+    notes = f"""PostPalette {tag} — {'historical experiments bundle (optional)' if experimental else 'current feature models bundle'}
+Source commit: {commit}
+Models: {', '.join(tasks)}
 
-在包含 server.py 的源码根目录解压。已有同名模型时先备份。
+Extract only artifacts/ into the project root that contains server.py. Back up any existing weights with the same names first.
+macOS / Linux: unzip -o {filename} 'artifacts/*' -d .
 PowerShell: Expand-Archive -LiteralPath .\\{filename} -DestinationPath . -Force
-正确路径示例：artifacts/{tasks[0]}/best.pt，不要额外套一层 artifacts。
-按 README.txt 安装依赖，运行 .\\.venv\\Scripts\\python.exe server.py。
-服务已运行时需重启以清除旧模型缓存。
+Expected path example: artifacts/{tasks[0]}/best.pt (no extra artifacts/ level).
+Install dependencies as described in README.txt, then run server.py.
+Restart a running server to clear its cached models.
 
-包内为原始 best.pt（含原检查点训练元数据）、训练/评估记录及可用的 VAE/GAN 采样图。
-MODEL_MANIFEST.json 记录每个模型与文件的校验值；ZIP 同页的 .sha256 用于整体校验。
-只发布 best.pt，没有 last.pt 或原始数据集；从最新批次续训仍需另行共享 last.pt 与相同数据划分。
-不包含 .env、API 密钥、Qwen 权重、本机缓存或用户上传图片。Qwen 首次使用需联网下载。
-GPT 场景图片需自行配置 OPENAI_API_KEY；其他功能无需该密钥。外部生图的课程许可需单独确认。
-模型输出需人工核对，指标不代表生成图片美观程度或真实场景中的可靠性。
+Contents: the original best.pt files (with their training metadata), training/evaluation records and any VAE/GAN sample sheets.
+MODEL_MANIFEST.json lists checksums for every model and file; the .sha256 next to the ZIP checks the whole archive.
+Only best.pt is published, not last.pt or the raw datasets; resuming training still needs last.pt and the same data split.
+Not included: .env, API keys, Qwen weights, local caches or uploaded photos. Qwen downloads on first use.
+GPT scene images need your own OPENAI_API_KEY; nothing else needs it. Course approval for external image generation must be confirmed separately.
+Review model outputs by hand; the metrics do not measure image quality or real-world reliability.
 """
     if experimental:
-        notes += "\n旧 action（Stanford40）已退出默认流程；scene 为暂停的早期扩散实验，不能保证生成质量。\n普通使用只需当前功能模型包；不要用本实验包替换 daily_activity。\n"
+        notes += "\nThe old action model (Stanford40) is no longer in the default pipeline; scene is a paused early diffusion experiment with no quality guarantee.\nNormal use only needs the current feature bundle; do not replace daily_activity with this experiments bundle.\n"
     files["MODEL_INSTALL.txt"] = notes.encode("utf-8")
     manifest["files"].append({"path": "MODEL_INSTALL.txt", "bytes": len(files["MODEL_INSTALL.txt"]), "sha256": sha256(files["MODEL_INSTALL.txt"]).hexdigest()})
     files["MODEL_MANIFEST.json"] = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")

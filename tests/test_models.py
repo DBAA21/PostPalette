@@ -136,7 +136,7 @@ class SuggestTests(ArtifactsCase):
         self.assertIsNone(result["category"])
         self.assertEqual(len(result["memes"]), 3)
         self.assertTrue(result["degraded"])
-        self.assertTrue(any("涂鸦类别" in notice for notice in result["notices"]))
+        self.assertTrue(any("doodle category" in notice for notice in result["notices"]))
 
     def test_invalid_rankings_retry_then_fail(self):
         bad = '{"meme_numbers":[1],"category":"cat","caption":"Hi"}'
@@ -159,7 +159,7 @@ class SuggestTests(ArtifactsCase):
     def test_failed_translation_keeps_suggest_message(self):
         self.patch("complete", side_effect=FakeLanguageModel("还是中文"))
 
-        with self.assertRaisesRegex(ModelError, "^无法转换为英文，请调整帖子后重试。$"):
+        with self.assertRaisesRegex(ModelError, "^Could not translate the post into English\\. Adjust the post and try again\\.$"):
             models.suggest("今天在公园烧烤", False)
 
     def test_unexpected_failure_becomes_model_error(self):
@@ -228,7 +228,7 @@ class GeneratePromptTests(ArtifactsCase):
         self.patch("language_model", return_value=(None, None))
         self.patch("complete", side_effect=FakeLanguageModel("还是中文"))
 
-        with self.assertRaisesRegex(ModelError, "^中文翻译失败，请改用英文描述。$"):
+        with self.assertRaisesRegex(ModelError, "^Translating the Chinese post failed\\. Please describe the scene in English\\.$"):
             models.generate_prompt("今天在公园烧烤")
 
     def test_qwen_load_failure_becomes_model_error(self):

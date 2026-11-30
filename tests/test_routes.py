@@ -116,10 +116,10 @@ class RouteTests(unittest.TestCase):
         suggest.assert_not_called()
 
     def test_prompt_model_error_is_503_not_500(self):
-        with patch("server.generate_prompt", side_effect=ModelError("提示词生成失败")):
+        with patch("server.generate_prompt", side_effect=ModelError("Prompt generation failed")):
             response, content = self.post("/api/prompt", {"post": "hello"})
         self.assertEqual(response.status, 503)
-        self.assertEqual(json.loads(content)["error"], "提示词生成失败")
+        self.assertEqual(json.loads(content)["error"], "Prompt generation failed")
 
     def test_prompt_without_weights_is_503(self):
         response, content = self.post("/api/prompt", {"post": "hello"})

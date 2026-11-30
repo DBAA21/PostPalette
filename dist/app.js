@@ -15,10 +15,10 @@ const doodleModel = byId("doodle-model");
 const scenePrompt = byId("scene-prompt");
 const modes = [...document.querySelectorAll('input[name="format"]')];
 const controls = [post, caption, category, seed, color, generator, doodleModel, scenePrompt, useSentiment, ...modes, byId("sample"), byId("analyze"), byId("refresh-memes"), byId("generate"), byId("build-prompt"), byId("rewrite-style"), byId("rewrite-post"), byId("find-references"), byId("restore-post"), byId("photo-file"), byId("photo-context"), byId("photo-style"), byId("photo-analyze"), byId("photo-write"), byId("photo-confirm"), byId("activity-choice"), byId("photo-filter"), byId("use-people")];
-const doodleModelNames = { vae: "条件 VAE", gan: "条件 GAN" };
+const doodleModelNames = { vae: "Conditional VAE", gan: "Conditional GAN" };
 const sentimentLabels = {
-  joy: "喜悦", sadness: "悲伤", anger: "愤怒", fear: "恐惧",
-  surprise: "惊讶", affection: "关爱", neutral: "中性", other: "其他",
+  joy: "joy", sadness: "sadness", anger: "anger", fear: "fear",
+  surprise: "surprise", affection: "affection", neutral: "neutral", other: "other",
 };
 let imageUrl = null;
 let health = null;
@@ -58,23 +58,23 @@ function block(control, reasonId, reason) {
 function missingWeights(tasks) {
   const absent = tasks.filter((task) => !health.checkpoints[task]);
   return absent.length
-    ? "缺少模型权重 " + absent.map((task) => "artifacts/" + task + "/best.pt").join("、") + "，放入后重启服务。"
+    ? "Missing model weights " + absent.map((task) => "artifacts/" + task + "/best.pt").join(", ") + ". Add them and restart the service."
     : "";
 }
 
 function applyAvailability() {
   if (!health) return;
   const dependencies = health.missing.length
-    ? "缺少本地依赖 " + health.missing.join(", ") + "，请按 README 安装后重启服务。"
+    ? "Missing local dependencies " + health.missing.join(", ") + ". Install them as described in the README and restart the service."
     : "";
   const emotion = dependencies || (health.checkpoints.emotion ? ""
-    : "缺少情绪模型权重 artifacts/emotion/best.pt，推荐将只用 Qwen。");
+    : "Missing emotion model weights artifacts/emotion/best.pt; recommendations will use Qwen only.");
   if (emotion) useSentiment.checked = false;
   block(useSentiment, "emotion-reason", emotion);
   block(byId("analyze"), "analyze-reason", dependencies);
   block(byId("build-prompt"), "build-reason", dependencies || missingWeights(["prompt"]));
   block(byId("generate"), "generate-reason", generator.value === "scene"
-    ? (health.image_api.configured ? "" : "未配置 OPENAI_API_KEY：在项目 .env 中填写后重启服务。")
+    ? (health.image_api.configured ? "" : "OPENAI_API_KEY is not configured: set it in the project .env and restart the service.")
     : dependencies || missingWeights([doodleModel.value, "cnn"]));
 }
 
@@ -93,24 +93,24 @@ function resetForPost() {
   seenMemeIds = [];
   displayedMemeIds = [];
   memePost = "";
-  byId("meme-info").textContent = "从完整热门目录匹配梗图；自动避开最近看过的模板。";
+  byId("meme-info").textContent = "Matches memes from the full popular catalog and skips templates you saw recently.";
   syncMemeControls();
-  sentiment.textContent = "推荐结果来自 Imgflip，可以打开来源或复制图片链接。";
+  sentiment.textContent = "Recommendations come from Imgflip. You can open the source or copy the image link.";
   caption.value = "";
   scenePrompt.value = "";
-  byId("prompt-info").textContent = "先填写左侧帖子，再生成并检查提示词。";
+  byId("prompt-info").textContent = "Write a post on the left first, then build and review the prompt.";
   byId("prompt-details").hidden = true;
   byId("prompt-draft").textContent = "";
   byId("rewrite-results").replaceChildren();
   byId("reference-results").replaceChildren();
-  byId("reference-info").textContent = "参考库为 24 条 AI 编写的项目示例，非真实用户帖子或实时网络搜索；按词面相似度检索。";
+  byId("reference-info").textContent = "The reference library holds 24 AI-written project examples, not real user posts or live web search; matching is by word overlap.";
   clearImage();
   say("");
 }
 
 async function request(path, data) {
   if (location.protocol === "file:") {
-    throw new Error("请运行 python server.py，再打开 http://127.0.0.1:8765/。");
+    throw new Error("Run python server.py, then open http://127.0.0.1:8765/.");
   }
   let response;
   try {
@@ -120,11 +120,11 @@ async function request(path, data) {
       body: data instanceof Blob ? data : JSON.stringify(data),
     });
   } catch {
-    throw new Error("与本地服务的连接中断，请确认启动终端仍在运行。");
+    throw new Error("Lost connection to the local service. Check that the server terminal is still running.");
   }
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));
-    throw new Error(result.error || "请求失败，请查看启动终端。");
+    throw new Error(result.error || "Request failed. Check the server terminal.");
   }
   return response;
 }
@@ -149,7 +149,7 @@ async function run(message, action) {
 
 function requirePost() {
   if (post.value.trim()) return true;
-  say("先输入一段帖子，或点击「试用示例」。", true);
+  say("Enter a post first, or click \"Try an example\".", true);
   post.focus();
   return false;
 }
@@ -166,9 +166,9 @@ function textAction(label, action) {
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
-    say("已复制文字。");
+    say("Text copied.");
   } catch {
-    say("浏览器未允许复制，请选中文字后手动复制。", true);
+    say("The browser blocked copying. Select the text and copy it manually.", true);
   }
 }
 
@@ -178,23 +178,23 @@ function showVersions(result, containerId = "rewrite-results") {
       const card = document.createElement("article");
       card.className = "text-result";
       const heading = document.createElement("h4");
-      heading.textContent = "版本 " + (index + 1);
+      heading.textContent = "Version " + (index + 1);
       const editor = document.createElement("textarea");
       editor.maxLength = 1000;
       editor.value = version;
-      editor.setAttribute("aria-label", "编辑改写版本 " + (index + 1));
+      editor.setAttribute("aria-label", "Edit rewrite version " + (index + 1));
       const actions = document.createElement("div");
       actions.className = "text-actions";
-      actions.append(textAction("使用此版本", () => {
-        if (post.disabled) { say("请等待当前操作完成。", true); return; }
-        if (!editor.value.trim()) { say("改写内容不能为空。", true); return; }
+      actions.append(textAction("Use this version", () => {
+        if (post.disabled) { say("Please wait for the current action to finish.", true); return; }
+        if (!editor.value.trim()) { say("The rewrite cannot be empty.", true); return; }
         previousPost = post.value;
         post.value = editor.value;
         byId("restore-post").hidden = false;
         resetForPost();
         post.focus();
-        say("已替换帖子。可以继续推荐梗图或生成配图提示词，也可以恢复替换前原文。");
-      }), textAction("复制", () => copyText(editor.value)));
+        say("Post replaced. You can recommend memes or build an image prompt next, or restore the previous text.");
+      }), textAction("Copy", () => copyText(editor.value)));
       card.append(heading, editor, actions);
       byId(containerId).append(card);
     });
@@ -203,7 +203,7 @@ function showVersions(result, containerId = "rewrite-results") {
 
 byId("rewrite-post").addEventListener("click", () => {
   if (!requirePost()) return;
-  run("正在本机生成三个改写版本，CPU 首次加载可能需要一些时间…", async () => {
+  run("Generating three rewrites locally; the first CPU load may take a while…", async () => {
     const response = await request("/api/rewrite", { post: post.value, style: byId("rewrite-style").value });
     showVersions(await response.json());
   });
@@ -215,30 +215,30 @@ byId("restore-post").addEventListener("click", () => {
   previousPost = null;
   byId("restore-post").hidden = true;
   resetForPost();
-  say("已恢复替换前原文。");
+  say("Previous text restored.");
 });
 
 byId("find-references").addEventListener("click", () => {
   if (!requirePost()) return;
-  run("正在检索本地参考示例…", async () => {
+  run("Searching local reference examples…", async () => {
     const response = await request("/api/references", { post: post.value });
     const result = await response.json();
     byId("reference-results").replaceChildren();
-    byId("reference-info").textContent = result.corpus_description + " 当前共 " + result.corpus_count + " 条；分数是词面匹配分数，不是正确概率。";
+    byId("reference-info").textContent = result.corpus_description + " " + result.corpus_count + " entries; scores measure word overlap, not the probability of being correct.";
     for (const match of result.matches) {
       const card = document.createElement("article");
       card.className = "text-result";
       const heading = document.createElement("h4");
-      heading.textContent = match.topic + " · 匹配分数 " + match.score.toFixed(3);
+      heading.textContent = match.topic + " · match score " + match.score.toFixed(3);
       const text = document.createElement("p");
       text.textContent = match.text;
       const source = document.createElement("p");
       source.className = "hint";
-      source.textContent = match.source + "；匹配词：" + match.matched_terms.join("、");
-      card.append(heading, text, source, textAction("复制参考文字", () => copyText(match.text)));
+      source.textContent = match.source + "; matched terms: " + match.matched_terms.join(", ");
+      card.append(heading, text, source, textAction("Copy reference text", () => copyText(match.text)));
       byId("reference-results").append(card);
     }
-    say(result.matches.length ? "已找到 " + result.matches.length + " 条本地参考，仅供表达参考。" : "本地示例库中没有足够相关的内容，可以换关键词；当前不进行网络搜索。");
+    say(result.matches.length ? "Found " + result.matches.length + " local reference(s), for wording ideas only." : "No sufficiently related examples in the local library. Try other keywords; no web search is performed.");
   });
 });
 
@@ -259,14 +259,14 @@ function showMemes(memes) {
     const button = document.createElement("button");
     button.className = "link";
     button.type = "button";
-    button.textContent = "复制图片链接";
-    button.setAttribute("aria-label", "复制 " + meme.name + " 的图片链接");
+    button.textContent = "Copy image link";
+    button.setAttribute("aria-label", "Copy the image link for " + meme.name);
     button.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(meme.image_url);
-        say("已复制 " + meme.name + " 的图片链接。");
+        say("Copied the image link for " + meme.name + ".");
       } catch {
-        say("浏览器未允许复制，可以点梗图标题打开来源。", true);
+        say("The browser blocked copying. Click the meme title to open the source.", true);
       }
     });
     card.append(link, button);
@@ -288,24 +288,24 @@ async function checkConnection() {
     photoWorkflow.configure(photoTags, dailyActivity, peopleModels);
     applyAvailability();
     byId("api-status").textContent = imageApi.configured
-      ? "图像 API 已配置 · " + imageApi.model + " · " + imageApi.quality
-      : "图像 API 尚未配置：请在项目 .env 中填写 OPENAI_API_KEY 后重启服务。";
+      ? "Image API configured · " + imageApi.model + " · " + imageApi.quality
+      : "Image API not configured: set OPENAI_API_KEY in the project .env and restart the service.";
     const untrained = Object.entries(checkpoints).filter(([, ready]) => !ready).map(([name]) => name);
-    connection.textContent = missing.length ? "缺少模型依赖" : untrained.length ? "部分模型待训练" : "本地服务已连接";
+    connection.textContent = missing.length ? "Missing model dependencies" : untrained.length ? "Some models are not trained" : "Local service connected";
     connection.dataset.state = missing.length || untrained.length ? "error" : "";
-    connection.title = missing.length ? missing.join(", ") : "待训练模型 " + untrained.join(", ");
+    connection.title = missing.length ? missing.join(", ") : "Untrained models: " + untrained.join(", ");
     if (!missing.length && untrained.length) {
-      say("尚无权重的模型：" + untrained.join("、") + "。其他已训练功能仍可使用。");
+      say("Models without weights: " + untrained.join(", ") + ". Other trained features still work.");
     }
   } catch {
-    connection.textContent = "请启动本地服务";
+    connection.textContent = "Start the local service";
     connection.dataset.state = "error";
   }
 }
 
 post.addEventListener("input", resetForPost);
 byId("sample").addEventListener("click", () => {
-    post.value = "今天和三个朋友去公园烧烤了，大家围着烤架聊天，差点把肉烤糊。";
+    post.value = "My cat knocked my coffee off the desk in the middle of a Zoom meeting.";
   resetForPost();
   post.focus();
 });
@@ -314,7 +314,7 @@ function recommendMemes(refresh = false) {
   if (refresh && memePost !== post.value.trim()) return;
   // Only template IDs are stored, never post content. Each browser has its own history.
   const exclusions = refresh ? seenMemeIds : recentMemeIds;
-  run(refresh ? "正在寻找本轮未展示过的梗图…" : "正在匹配完整梗图库，首次使用可能需要加载 Qwen…", async () => {
+  run(refresh ? "Looking for memes not shown in this round…" : "Matching the full meme library; the first run may need to load Qwen…", async () => {
     const response = await request("/api/suggest", { post: post.value, use_sentiment: useSentiment.checked, exclude_ids: exclusions });
     const result = await response.json();
     showMemes(result.memes);
@@ -325,25 +325,25 @@ function recommendMemes(refresh = false) {
     memePost = post.value.trim();
     memeTotal = result.catalog.total;
     memeRemaining = result.catalog.remaining;
-    const source = { live: "在线目录", cached: "上次成功缓存，在线更新暂不可用", bundled: "项目内置目录，在线更新暂不可用", fallback: "基础备用目录" }[result.catalog.mode] || "模板目录";
-    byId("meme-info").textContent = "当前图库 " + memeTotal + " 张 · " + source + "。"
-      + (memeRemaining < 3 || seenMemeIds.length > 117 ? " 本轮浏览已结束，可点击「推荐梗图」开始新一轮。" : " 换一批会避开本轮已排除和展示的模板。");
+    const source = { live: "live catalog", cached: "last good cache; live update unavailable", bundled: "bundled catalog; live update unavailable", fallback: "basic fallback catalog" }[result.catalog.mode] || "template catalog";
+    byId("meme-info").textContent = "Library: " + memeTotal + " memes · " + source + "."
+      + (memeRemaining < 3 || seenMemeIds.length > 117 ? " This round is finished; click \"Recommend memes\" to start a new one." : " Refreshing skips templates already excluded or shown in this round.");
     if (!refresh) {
       caption.value = result.caption;
       if (result.category) category.value = result.category;
       clearImage();
     }
     sentiment.textContent = result.sentiment
-      ? "情绪模型判断为" + (sentimentLabels[result.sentiment.label] || result.sentiment.label)
-        + "（模型分数 " + Math.round(result.sentiment.score * 100) + "%）"
+      ? "Emotion model: " + (sentimentLabels[result.sentiment.label] || result.sentiment.label)
+        + " (model score " + Math.round(result.sentiment.score * 100) + "%)"
       : result.emotion_requested && !result.emotion_used
-        ? "本次未使用情绪模型（缺少权重），只用 Qwen 推荐。"
-        : "本次推荐未启用情绪参考。";
+        ? "Emotion model not used (weights missing); recommended with Qwen only."
+        : "Emotion hint was not used for this recommendation.";
     const notices = result.notices || [];
     if (result.degraded && notices.length) {
-      say((refresh ? "已换成 3 张未展示的梗图" : "已从扩展图库推荐 3 张梗图") + "（降级结果）：" + notices.join(" "), "warn");
+      say((refresh ? "Switched to 3 memes not shown yet" : "Recommended 3 memes from the expanded library") + " (degraded result): " + notices.join(" "), "warn");
     } else {
-      say(refresh ? "已换成 3 张未展示的梗图。" : "已从扩展图库推荐 3 张梗图，并选择涂鸦类别与配文。");
+      say(refresh ? "Switched to 3 memes not shown yet." : "Recommended 3 memes from the expanded library and picked a doodle category and caption.");
     }
   });
 }
@@ -372,20 +372,20 @@ scenePrompt.addEventListener("input", clearImage);
 
 byId("build-prompt").addEventListener("click", () => {
   if (!post.value.trim()) {
-    say("先输入一段帖子。", true);
+    say("Enter a post first.", true);
     post.focus();
     return;
   }
-  run("正在用自训模型生成提示词；中文帖子会先在本机翻译，首次加载可能较慢…", async () => {
+  run("Building the prompt with the self-trained model; Chinese posts are translated locally first, and the first load may be slow…", async () => {
     const response = await request("/api/prompt", { post: post.value });
     const result = await response.json();
     scenePrompt.value = result.prompt;
-    byId("prompt-draft").textContent = result.draft || "模型未生成有效草稿，请编辑提示词。";
+    byId("prompt-draft").textContent = result.draft || "The model did not produce a usable draft. Please edit the prompt.";
     byId("prompt-details").hidden = false;
-    byId("prompt-info").textContent = "自训模型第 " + result.step + " 步"
-      + (result.translated ? " · 已通过本地 Qwen 翻译" : "") + "。" + result.warning;
+    byId("prompt-info").textContent = "Self-trained model, step " + result.step
+      + (result.translated ? " · translated by local Qwen" : "") + ". " + result.warning;
     clearImage();
-    say("提示词已生成。检查描述后点击「生成图片」。");
+    say("Prompt ready. Review it, then click \"Generate image\".");
   });
 });
 
@@ -393,26 +393,26 @@ byId("generate").addEventListener("click", () => {
   if (generator.value === "scene") {
     const description = scenePrompt.value.trim();
     if (!description) {
-      say("请先点击「根据帖子生成提示词」，或输入自己的画面描述。", true);
+      say("Click \"Build prompt from post\" first, or describe the scene yourself.", true);
       scenePrompt.focus();
       return;
     }
     clearImage();
-    run("正在调用 GPT 图像 API，通常需要一些时间，请勿重复提交…", async () => {
+    run("Calling the GPT image API; this usually takes a while. Please do not submit again…", async () => {
       const response = await request("/api/gpt-image", { prompt: description });
       imageUrl = URL.createObjectURL(await response.blob());
       art.src = imageUrl;
       art.hidden = false;
       byId("placeholder").hidden = true;
       download.disabled = false;
-      say("场景配图已生成 · " + response.headers.get("X-Image-Model") + " · 1024×1024。");
+      say("Scene image generated · " + response.headers.get("X-Image-Model") + " · 1024×1024.");
     });
     return;
   }
   if (!seed.reportValidity()) return;
   const sticker = mode() === "sticker";
   clearImage();
-  run("正在生成涂鸦，并按类别识别分数选择候选…", async () => {
+  run("Generating doodles and picking the candidate with the best category score…", async () => {
     const response = await request("/api/image", {
       category: category.value, color: color.value, mode: mode(), seed: seed.value === "" ? null : seed.valueAsNumber,
       generator: doodleModel.value,
@@ -423,23 +423,23 @@ byId("generate").addEventListener("click", () => {
     byId("placeholder").hidden = true;
     download.disabled = false;
     const score = Math.round(Number(response.headers.get("X-Category-Score")) * 100);
-    say((sticker ? "透明贴纸已生成。" : "配图已生成。") + " " + (doodleModelNames[doodleModel.value] || doodleModel.value)
-      + "，种子 " + response.headers.get("X-Image-Seed") + "，类别识别分数 " + score + "%。");
+    say((sticker ? "Transparent sticker generated." : "Cover image generated.") + " " + (doodleModelNames[doodleModel.value] || doodleModel.value)
+      + ", seed " + response.headers.get("X-Image-Seed") + ", category score " + score + "%.");
   });
 });
 
 byId("copy-caption").addEventListener("click", async () => {
   if (!caption.value.trim()) {
-    say("先生成或输入一段配文。", true);
+    say("Generate or type a caption first.", true);
     return;
   }
   try {
     await navigator.clipboard.writeText(caption.value);
-    say("已复制配文。");
+    say("Caption copied.");
   } catch {
     caption.focus();
     caption.select();
-    say("已选中配文，按 Ctrl+C 或 ⌘C 复制。");
+    say("Caption selected. Press Ctrl+C or ⌘C to copy.");
   }
 });
 

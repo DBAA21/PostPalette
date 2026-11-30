@@ -176,7 +176,7 @@ class ApplicationIntegrationTests(unittest.TestCase):
 
     def test_unknown_generator_never_reaches_a_checkpoint(self):
         import models
-        with self.assertRaisesRegex(models.ModelError, "生成模型"):
+        with self.assertRaisesRegex(models.ModelError, "doodle generator"):
             models.generate_image("cat", "#25203c", False, 2026, generator="stable-diffusion")
 
 

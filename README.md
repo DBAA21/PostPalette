@@ -1,42 +1,57 @@
 # PostPalette
 
-将帖子或照片变成写作草稿、梗图推荐和配图的 Web 应用，附 Chrome 扩展入口。
+A web app that turns a post or a photo into writing drafts, meme recommendations and illustrations, with a Chrome extension entry point.
 
-**[下载最新模型权重 models-v2](https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v2)** · [完整运行、数据与实验说明](README.txt)
+**[Download the latest model weights (models-v2)](https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v2)** · [Full setup, data and experiment notes](README.txt)
 
-## 组员快速运行
+## Quick start for teammates
 
-1. 下载本仓库最新 `main` 源码，进入包含 `server.py` 的文件夹。
-2. 下载 [postpalette-models-v2.zip](https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip)。
-3. 将模型 ZIP 放在源码根目录，解压后应直接得到 `artifacts/emotion/best.pt` 等路径。已有自己的模型时先备份。
+1. Download the latest `main` source of this repository and open the folder that contains `server.py`.
+2. Download [postpalette-models-v2.zip](https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip).
+3. Put the model ZIP in the source root. Extract only `artifacts/`, which should give paths such as `artifacts/emotion/best.pt` directly. Back up your own models first if you already have some.
+
+macOS / Linux:
+
+```bash
+unzip -o postpalette-models-v2.zip 'artifacts/*' -d .
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python server.py
+```
+
+Windows (PowerShell):
 
 ```powershell
-Expand-Archive -LiteralPath .\postpalette-models-v2.zip -DestinationPath . -Force
+Expand-Archive -LiteralPath .\postpalette-models-v2.zip -DestinationPath .\models-v2-tmp -Force
+Copy-Item -Path .\models-v2-tmp\artifacts -Destination . -Recurse -Force
+Remove-Item -Recurse -Force .\models-v2-tmp
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe server.py
 ```
 
-打开 <http://127.0.0.1:8765/>。本机推理使用 CPU；首次使用本地 Qwen 时需要联网下载模型。
+Open <http://127.0.0.1:8765/>. Local inference runs on the CPU; the first use of the local Qwen model needs an internet connection to download it.
 
-模型包包含当前功能需要的 **9 个自训模型**：情绪 Transformer、涂鸦 CNN、条件 VAE、条件 GAN、提示词 GRU、80 类照片物体 CNN、人物/关键点网络、表情 CNN、日常活动 CNN。附校准文件、训练记录、已有测试指标和 VAE/GAN 样例，无需重新训练。
+The model bundle contains the **9 self-trained models** that the current features need: emotion Transformer, doodle CNN, conditional VAE, conditional GAN, prompt GRU, 80-class photo object CNN, person/keypoint network, expression CNN and daily-activity CNN. It also includes calibration files, training records, existing test metrics and VAE/GAN samples, so no retraining is needed.
 
-GitHub 文件列表里没有 `.pt` 是因为权重作为 **Release 附件**发布。下载源码 ZIP 或 `git clone` 不会自动包含这些附件。[SHA-256 校验文件](https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip.sha256)可用于检查下载完整性。
+There are no `.pt` files in the GitHub file list because the weights are published as **Release assets**. Downloading the source ZIP or running `git clone` does not include them. The [SHA-256 checksum file](https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip.sha256) can be used to check the download.
 
-## 当前功能
+## Current features
 
-- 帖子匹配梗图：完整热门目录、100 张内置快照、近期去重、“换一批”、来源和图片链接。
-- 扩写、幽默和简洁三种风格的可编辑草稿；本地示例帖子检索。
-- 上传照片统一分析物体、主要活动、人物与可见表情，人工核对后写推文。
-- 自训 VAE/GAN 生成六类涂鸦贴纸，CNN 筛选候选。
-- 自训 GRU 生成提示词草稿；可选外部 GPT Image API 场景配图。
+- Meme matching for posts: the full popular-template directory, a bundled 100-template snapshot, de-duplication of recent results, "Refresh memes", and source and image links.
+- Editable drafts in three styles (expand, humor, concise); retrieval of local example posts.
+- Upload a photo to analyze objects, the main activity, people and visible expressions in one pass, then write a post after reviewing the clues.
+- Self-trained VAE/GAN generate six doodle sticker categories, and a CNN picks among the candidates.
+- A self-trained GRU writes a prompt draft; scene images can optionally be generated with the external GPT Image API.
 
-外部生图需要复制 `.env.example` 为 `.env` 并自行填写 `OPENAI_API_KEY`，按 API 用量计费。其他功能无需该密钥。密钥、个人 `.env`、Qwen 缓存及训练数据均不在仓库或模型包中。
+The page is in English, but Chinese posts are still accepted: Qwen translates them for the models, and rewrites of a Chinese post stay in Chinese.
 
-## 研究记录与限制
+External image generation requires copying `.env.example` to `.env` and filling in your own `OPENAI_API_KEY`; it is billed by API usage. Other features do not need this key. Keys, personal `.env` files, the Qwen cache and training data are not in the repository or the model bundle.
 
-所有非 LLM 本地网络均从随机初始化训练。照片识别和人物计数仍有明显误差，模型输出须人工核对；表情类别不代表真实内心情绪，涂鸦分类准确率也不等于生成质量。外部 GPT Image 的课程许可尚未明确，不计作自训成果。
+## Research notes and limitations
 
-旧 Stanford40 动作模型与暂停的 COCO 扩散模型另放在同一 Release 的 `postpalette-experiments-v2.zip`，供查看历史实验；日常使用不需要下载。
+All non-LLM local networks are trained from random initialization. Photo recognition and person counting still make clear mistakes, so model output must be checked by a person. Expression categories do not represent real inner emotions, and doodle classification accuracy is not the same as generation quality. Course permission for the external GPT Image API has not been confirmed, and its output is not counted as a self-trained result.
 
-两个包只发布 `best.pt`；继续最新批次训练还需要本地 `last.pt` 和相同数据划分。评估、训练命令和数据来源见 [README.txt](README.txt)。
+The old Stanford40 action model and the paused COCO diffusion model are in `postpalette-experiments-v2.zip` on the same Release, for reviewing past experiments; everyday use does not need it.
+
+Both bundles publish only `best.pt`; continuing training from the latest batch also needs a local `last.pt` and the same data split. Evaluation, training commands and data sources are in [README.txt](README.txt).

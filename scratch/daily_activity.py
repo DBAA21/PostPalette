@@ -7,7 +7,7 @@ from torch import nn
 from .people_networks import Residual
 
 LABELS = ('eating', 'drinking', 'running', 'cycling', 'clapping', 'sitting', 'using_laptop', 'hugging')
-NAMES = dict(zip(LABELS, ('吃东西', '喝东西', '跑步', '骑自行车', '鼓掌', '坐着', '使用笔记本电脑', '拥抱')))
+NAMES = dict(zip(LABELS, ('eating', 'drinking', 'running', 'cycling', 'clapping', 'sitting', 'using a laptop', 'hugging')))
 CLASSES = LABELS + ('other',)
 SOURCE_LABELS = ('calling', 'clapping', 'cycling', 'dancing', 'drinking', 'eating', 'fighting',
                  'hugging', 'laughing', 'listening_to_music', 'running', 'sitting', 'sleeping', 'texting', 'using_laptop')
