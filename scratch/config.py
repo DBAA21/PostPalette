@@ -1,9 +1,10 @@
 from pathlib import Path
+import os
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data"
-ARTIFACTS = ROOT / "artifacts"
+DATA = Path(os.environ.get("POSTPALETTE_DATA", ROOT / "data"))
+ARTIFACTS = Path(os.environ.get("POSTPALETTE_ARTIFACTS", ROOT / "artifacts"))
 CATEGORIES = ("smiley face", "cat", "coffee cup", "sun", "flower", "birthday cake")
 EMOTIONS = ("joy", "sadness", "anger", "fear", "surprise", "affection", "neutral", "other")
 EMOTION_GROUPS = {

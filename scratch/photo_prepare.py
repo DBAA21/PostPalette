@@ -10,10 +10,22 @@ from .config import DATA
 from .photo_tags import GROUPS, LABELS
 
 
+def file_sha256(path, chunk_size=8 * 1024 * 1024):
+    digest = sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(chunk_size):
+            digest.update(chunk)
+    return digest.digest()
+
+
 def main():
     directory = DATA / "photo_tags"
     directory.mkdir(parents=True, exist_ok=True)
     coco = DATA / "coco"
+    coco_manifest = json.loads((coco / "manifest.json").read_text(encoding="utf-8"))
+    size = int(coco_manifest["size"])
+    if not 32 <= size <= 512:
+        raise ValueError("COCO manifest contains an unsupported image size")
     rows = {split: json.loads((coco / f"{split}.json").read_text(encoding="utf-8")) for split in ("train", "val", "test")}
     ids = {split: {row["id"]: i for i, row in enumerate(items)} for split, items in rows.items()}
     assert all(not set(ids[a]) & set(ids[b]) for a, b in (("train", "val"), ("train", "test"), ("val", "test")))
@@ -39,15 +51,18 @@ def main():
             del annotations
     manifest = {"dataset": "COCO 2017 official instance categories (80 classes)", "source": "https://cocodataset.org/#download",
                 "labels": list(LABELS), "groups": GROUPS, "annotation_sha256": sources,
-                "preprocessing": "Reuse aspect-preserving gray-padded RGB 64x64 images; normalize to [0,1]",
+                "input_size": size,
+                "preprocessing": f"Reuse aspect-preserving gray-padded RGB {size}x{size} images; normalize to [0,1]",
                 "splits": {}, "warning": "Object presence only, not actions, relationships or scene labels."}
     fingerprint = sha256()
+    fingerprint.update(json.dumps({"size": size, "seed": coco_manifest.get("seed"),
+                                   "splits": coco_manifest.get("splits")}, sort_keys=True).encode())
     for split in rows:
         np.save(directory / f"{split}-labels.npy", targets[split])
         source_ids = [row["id"] for row in rows[split]]
         fingerprint.update(json.dumps(source_ids).encode())
         fingerprint.update(targets[split].tobytes())
-        fingerprint.update(sha256((coco / f"{split}-64.npy").read_bytes()).digest())
+        fingerprint.update(file_sha256(coco / f"{split}-{size}.npy"))
         manifest["splits"][split] = {"images": len(source_ids), "positive_counts": dict(zip(LABELS, targets[split].sum(0).astype(int).tolist()))}
     manifest["data_hash"] = fingerprint.hexdigest()
     (directory / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -17,7 +17,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import torch
-from scratch.config import CATEGORIES, EMOTIONS
+from scratch.config import ARTIFACTS, CATEGORIES, EMOTIONS
 from scratch.daily_activity import ActivityCNN
 from scratch.networks import create_network
 from scratch.people_networks import ImageClassifier, PersonPoseNet
@@ -65,7 +65,8 @@ def validate(task, payload):
                       else torch.ones(1, config["length"], dtype=torch.long))
             output = model(torch.zeros(1, 3, record["size"], record["size"]), torch.ones(1), tokens)
         else:
-            size = {"photo_tags": 64, "expression": 48, "action": 128}.get(task, record.get("size", 160))
+            size = {"photo_tags": int(record.get("config", {}).get("input_size", 64)),
+                    "expression": 48, "action": 128}.get(task, record.get("size", 160))
             output = model(torch.zeros(1, 1 if task == "expression" else 3, size, size))
         for value in output if isinstance(output, tuple) else (output,):
             assert torch.isfinite(value).all(), task
@@ -77,7 +78,7 @@ def validate(task, payload):
 def build(tasks, filename, commit, tag, experimental=False):
     files, models = {}, {}
     for task in tasks:
-        directory = ROOT / "artifacts" / task
+        directory = ARTIFACTS / task
         payload = (directory / "best.pt").read_bytes()
         metadata, checkpoint_history = validate(task, payload)
         files[f"artifacts/{task}/best.pt"] = payload
@@ -125,7 +126,7 @@ GPT 场景图片需自行配置 OPENAI_API_KEY；其他功能无需该密钥。�
     files["MODEL_INSTALL.txt"] = notes.encode("utf-8")
     manifest["files"].append({"path": "MODEL_INSTALL.txt", "bytes": len(files["MODEL_INSTALL.txt"]), "sha256": sha256(files["MODEL_INSTALL.txt"]).hexdigest()})
     files["MODEL_MANIFEST.json"] = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
-    output = ROOT / "artifacts" / "releases"
+    output = ARTIFACTS / "releases"
     output.mkdir(parents=True, exist_ok=True)
     archive = output / filename
     if archive.exists():

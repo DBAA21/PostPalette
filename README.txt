@@ -1,17 +1,17 @@
 PostPalette · 网络梗图推荐、自训提示词与 GPT 场景配图
 
-下载当前完整模型（models-v2，2026-11-27）
+下载当前完整模型（models-v3，2026-12-01）
 GitHub 源码不包含 artifacts/；权重通过 Release 附件发布，git clone 或下载源码 ZIP 不会自动下载权重。
-发布页：https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v2
-当前功能模型包：https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip
-校验文件：https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip.sha256
+发布页：https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v3
+当前功能模型包：https://github.com/TiantongZhang1/PostPalette/releases/download/models-v3/postpalette-models-v3.zip
+校验文件：https://github.com/TiantongZhang1/PostPalette/releases/download/models-v3/postpalette-models-v3.zip.sha256
 将 ZIP 放在包含 server.py 的源码根目录，在 PowerShell 执行：
-   Expand-Archive -LiteralPath .\postpalette-models-v2.zip -DestinationPath . -Force
+   Expand-Archive -LiteralPath .\postpalette-models-v3.zip -DestinationPath . -Force
 已有自己的同名模型时请先备份。解压后直接得到 artifacts/<任务>/best.pt，不要再套一层 artifacts/。
 包内 9 个当前模型：emotion、cnn、vae、gan、prompt、photo_tags、person_pose、expression、daily_activity。
 附训练记录、已有测试指标、日常活动 calibration.json 与选模记录、VAE/GAN 样例、逐文件 SHA-256 清单。
-可用 Get-FileHash .\postpalette-models-v2.zip -Algorithm SHA256 与同页 .sha256 比较。
-旧 action 与暂停的 scene 模型放在同页 postpalette-experiments-v2.zip，可选下载，不是当前默认功能。
+可用 Get-FileHash .\postpalette-models-v3.zip -Algorithm SHA256 与同页 .sha256 比较。
+旧 action 与暂停的 scene 模型仍在 models-v2 发布页的 postpalette-experiments-v2.zip，可选下载，不是当前默认功能。
 只发布原始 best.pt；从最新批次续训还需本地 last.pt 与相同数据划分。原检查点已有的优化器/元数据保留。
 Qwen、数据集、.env、密钥、本机缓存和用户上传图片不在包内。Qwen 首次使用需另行下载。
 GPT 图片 API 密钥需各自配置。安装依赖后运行 server.py；已运行时须重启以清除模型缓存。
@@ -201,6 +201,42 @@ Qwen 权重需另行下载或配置缓存；GPT 生图 API 密钥需各自配置
 课程边界：按小组当前选择接入 GPT 生图；课件列出 ChatGPT 等 LLM，但未明确图像能力的例外。
 因此本 README 不宣称教授已批准外部生图，也不把 API 输出计作从零训练的图像模型成果。
 
+PhotoTag V3（2026-11-27；源码支持，models-v2 发布包尚未包含 V3 权重）
+目标是改善 64×64 小网络对小物体和少数类别的识别，同时保持旧 best.pt 可加载。
+新网络为随机初始化的 128×128 residual_v3 CNN：GroupNorm、SiLU、四级残差特征、
+全局平均/最大池化，共 1,968,368 参数；没有加载预训练视觉权重。
+训练脚本支持 CUDA AMP、EMA、warmup+cosine、独立 run、动态输入尺寸和保守类别平衡采样。
+V3 默认每 25 步及验证改善时保存检查点，并在正常退出或中断时再次保存，避免 32MB 检查点逐批写盘；legacy 仍逐批保存。
+应用从 checkpoint config 读取输入尺寸；旧权重没有该字段时继续按 legacy 64×64 路径加载。
+
+可选的大容量数据/产物目录（以下 D: 路径仅为示例；训练和启动应用时须设置相同变量）：
+   $env:POSTPALETTE_DATA = "D:\PostPalette\data"
+   $env:POSTPALETTE_ARTIFACTS = "D:\PostPalette\artifacts"
+
+当前首轮使用 20000/2000/2000、128×128 的 COCO 子集；28 张训练图片重复下载失败后保留在 manifest，
+最终实际划分为 19972/2000/2000。后续可复用缓存扩展到 40000 训练图，但不能把不同数据指纹的 checkpoint 直接 --resume。
+   .\.venv\Scripts\python.exe -m scratch.coco_prepare --train-images 20000 --val-images 2000 --test-images 2000 --size 128 --workers 12
+   .\.venv\Scripts\python.exe -m scratch.photo_prepare
+如需在同一批新照片上公平比较旧 64×64 baseline，创建同 ID 的 64×64 评估数组：
+   .\.venv\Scripts\python.exe -m scratch.photo_resize --source-size 128 --target-size 64
+候选训练（先用较短 minutes 做本机稳定性检查，可用 --resume 续训）：
+   .\.venv\Scripts\python.exe -m scratch.photo_train --run photo_tags_v3 --architecture residual_v3 --device cuda --batch-size 32 --steps 20000 --minutes 120 --balanced --ema --no-cudnn
+   .\.venv\Scripts\python.exe -m scratch.photo_train --run photo_tags_v3 --evaluate --device cuda
+   .\.venv\Scripts\python.exe -m scratch.photo_compare --baseline-run photo_tags --candidate-run photo_tags_v3
+Windows 上 cuDNN 默认关闭；完成短时稳定性检查后可显式添加 --cudnn 比较速度。
+V3 自动建议要求验证集至少 10 个正确建议且 precision >= 0.80；没有足够证据的类别仍只能手动选择。
+只有在验证 macro F1、mAP 和建议 precision 改善且独立测试完成后，才应把候选安装到 artifacts/photo_tags。
+
+本机首轮 V3 结果（RTX 3070 Laptop 8GB，AMP+cuDNN，20000 步，验证选中第 13500 步）：
+- 同一 2000 张验证图重新选阈值：legacy macro F1=0.297835，V3=0.360755。
+- 同一 2000 张独立测试图：macro F1 0.273903 -> 0.320907；micro F1 0.339875 -> 0.410751；
+  80 类 mAP 0.237626 -> 0.302828。
+- 验证建议 precision 门槛 0.80、至少 10 个 TP；测试实际建议 precision 0.797497 -> 0.800310，
+  recall 0.116755 -> 0.172219，建议数 879 -> 1292。新模型在精度不降低的情况下提高了召回。
+- 比较报告在 artifacts/photo_tags_v3/comparison.json；本机测试推广后旧模型在 artifacts/photo_tags_baseline，
+  本机 artifacts/photo_tags/best.pt 为 128×128 residual_v3。发布使用时仍需另行下载对应权重；
+  models-v2 中的旧权重继续按 legacy 64×64 路径加载。测试集不参与 checkpoint、F1 阈值或建议阈值选择。
+
 新增：上传照片辅助写推文（2026-11-26）
 识别改进实验：保留基线权重，独立运行 photo_tags_improved。
 从本组自训基线继续训练，不加载外部预训练视觉权重：
@@ -220,8 +256,8 @@ Qwen 权重需另行下载或配置缓存；GPT 生图 API 密钥需各自配置
 旧页面实际自动勾选策略 precision/recall 为 0.47125/0.24901，
 新模型加验证阈值策略为 0.61085/0.17107；精确率提高但召回下降，不是各方面同时改善。
 自动建议仍须逐项核对。64×64 输入和小型网络的限制仍在，尤其是小物体与少样本类别。
-当前 best.pt 是改进后的权重；旧版在 artifacts/photo_tags_baseline，完整比较在
-artifacts/photo_tags_improved/comparison.json。历史初轮结果保留在下文用于对照。
+该历史阶段的 best.pt 曾是 64×64 改进权重，完整比较保存在
+artifacts/photo_tags_improved/comparison.json；本机随后已由上文 PhotoTag V3 替换。历史结果保留用于对照。
 
 在帖子框下展开“从照片开始写推文”，选择静态 JPEG/PNG/WebP（最多 8 MB、2000 万像素），
 点击识别，检查/修改物体标签，补充活动、人物关系等背景，然后生成三个可编辑推文版本。
