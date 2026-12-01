@@ -1,42 +1,205 @@
-# PostPalette
+<div align="center">
 
-将帖子或照片变成写作草稿、梗图推荐和配图的 Web 应用，附 Chrome 扩展入口。
+# ✦ PostPalette
 
-**[下载最新模型权重 models-v2](https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v2)** · [完整运行、数据与实验说明](README.txt)
+**Turn a social post — or a photo — into meme picks, polished drafts and hand-drawn-style doodles.**
+A local web workspace with a Chrome extension entry point. Everything except optional scene images runs on your CPU.
 
-## 组员快速运行
+[![Offline tests](https://github.com/DBAA21/PostPalette/actions/workflows/tests.yml/badge.svg)](https://github.com/DBAA21/PostPalette/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/python-3.12%20%7C%203.14-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-CPU%20inference-EE4C2C?logo=pytorch&logoColor=white)
+![Models](https://img.shields.io/badge/self--trained%20models-9-5936b8)
 
-1. 下载本仓库最新 `main` 源码，进入包含 `server.py` 的文件夹。
-2. 下载 [postpalette-models-v2.zip](https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip)。
-3. 将模型 ZIP 放在源码根目录，解压后应直接得到 `artifacts/emotion/best.pt` 等路径。已有自己的模型时先备份。
+<img src="docs/images/hero.png" alt="PostPalette workspace: post editor on the left, image workspace on the right" width="900">
 
-```powershell
-Expand-Archive -LiteralPath .\postpalette-models-v2.zip -DestinationPath . -Force
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe server.py
+</div>
+
+---
+
+## What it does
+
+| | Feature | How |
+|---|---|---|
+| 🎭 | **Meme recommendations** | Picks 3 templates from a live Imgflip catalog (100+ templates, cached offline), writes a short caption and suggests a doodle category. "Refresh memes" never repeats a template within a round. |
+| 💬 | **Emotion-aware ranking** | A self-trained Transformer encoder reads the post's emotion (8 groups) and passes it to the ranker as a hint. |
+| ✍️ | **Polish your post** | Rewrites the post three ways — expand, humor or concise — with a local Qwen model, and finds similar example posts. |
+| 📷 | **Start from a photo** | One click analyzes objects (80 classes), the main activity, and people with visible expressions. You review the clues, then get three post drafts. |
+| 🖍️ | **Doodle stickers** | A self-trained conditional VAE or GAN draws 16 candidates in one of six categories; a CNN picks the most recognizable one. Download as a cover or a transparent sticker. |
+| 🖼️ | **Scene images (optional)** | A self-trained GRU drafts an image prompt from the post; you edit it, then send it to the OpenAI GPT Image API. |
+| 🧩 | **Chrome extension** | Select text on any page, click the icon, and the workspace opens with that text. |
+
+Chinese posts work too: Qwen translates them for the models, and rewrites of a Chinese post stay in Chinese. The interface is in English.
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph Input
+        P[Post text]
+        X[Chrome extension<br/>selected text]
+        F[Photo]
+    end
+    X --> P
+    P --> E[Emotion encoder<br/><i>self-trained</i>]
+    P --> Q[Qwen 2.5 1.5B<br/><i>local LLM</i>]
+    E --> Q
+    C[(Imgflip catalog)] --> Q
+    Q --> M[3 memes + caption<br/>+ doodle category]
+    Q --> R[3 rewrites]
+    P --> G[GRU prompt writer<br/><i>self-trained</i>] --> O[GPT Image API<br/><i>optional, paid</i>]
+    K[Category + seed] --> V[VAE or GAN<br/>16 candidates] --> N[Doodle CNN<br/>picks the best] --> S[PNG sticker]
+    F --> T[Object CNN · Activity CNN<br/>People + expression nets]
+    T --> U{You review<br/>and confirm}
+    U --> Q
 ```
 
-打开 <http://127.0.0.1:8765/>。本机推理使用 CPU；首次使用本地 Qwen 时需要联网下载模型。
+The server (`server.py`) only listens on `127.0.0.1`, accepts requests from its own page, and never sends your post to Imgflip. Only the optional GPT Image step leaves your machine.
 
-模型包包含当前功能需要的 **9 个自训模型**：情绪 Transformer、涂鸦 CNN、条件 VAE、条件 GAN、提示词 GRU、80 类照片物体 CNN、人物/关键点网络、表情 CNN、日常活动 CNN。附校准文件、训练记录、已有测试指标和 VAE/GAN 样例，无需重新训练。
+## A closer look
 
-GitHub 文件列表里没有 `.pt` 是因为权重作为 **Release 附件**发布。下载源码 ZIP 或 `git clone` 不会自动包含这些附件。[SHA-256 校验文件](https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip.sha256)可用于检查下载完整性。
+<table>
+<tr>
+<td width="50%" valign="top">
 
-## 当前功能
+**Doodles from the two generators** — same seed, six categories.
+VAE strokes are softer; GAN strokes are sharper but less consistent.
 
-- 帖子匹配梗图：完整热门目录、100 张内置快照、近期去重、“换一批”、来源和图片链接。
-- 扩写、幽默和简洁三种风格的可编辑草稿；本地示例帖子检索。
-- 上传照片统一分析物体、主要活动、人物与可见表情，人工核对后写推文。
-- 自训 VAE/GAN 生成六类涂鸦贴纸，CNN 筛选候选。
-- 自训 GRU 生成提示词草稿；可选外部 GPT Image API 场景配图。
+<img src="docs/images/doodles.png" alt="VAE and GAN doodles for smiley face, cat, coffee cup, sun, flower and birthday cake">
 
-外部生图需要复制 `.env.example` 为 `.env` 并自行填写 `OPENAI_API_KEY`，按 API 用量计费。其他功能无需该密钥。密钥、个人 `.env`、Qwen 缓存及训练数据均不在仓库或模型包中。
+**Three rewrites in one click** (humor style)
 
-## 研究记录与限制
+<img src="docs/images/rewrite.png" alt="Three humorous rewrites of a post about a cat knocking over coffee" width="380">
 
-所有非 LLM 本地网络均从随机初始化训练。照片识别和人物计数仍有明显误差，模型输出须人工核对；表情类别不代表真实内心情绪，涂鸦分类准确率也不等于生成质量。外部 GPT Image 的课程许可尚未明确，不计作自训成果。
+</td>
+<td width="50%" valign="top">
 
-旧 Stanford40 动作模型与暂停的 COCO 扩散模型另放在同一 Release 的 `postpalette-experiments-v2.zip`，供查看历史实验；日常使用不需要下载。
+**Image workspace** — a GAN cat as a transparent sticker
 
-两个包只发布 `best.pt`；继续最新批次训练还需要本地 `last.pt` 和相同数据划分。评估、训练命令和数据来源见 [README.txt](README.txt)。
+<img src="docs/images/doodle-workspace.png" alt="Image workspace showing a conditional GAN cat doodle on a transparent background" width="380">
+
+</td>
+</tr>
+</table>
+
+## The models
+
+Every non-LLM network below was trained from random initialization by the team; Qwen is the only pretrained model loaded locally.
+
+| Model | Task | Params | Data | Test result |
+|---|---|---:|---|---|
+| Emotion encoder | 8 emotion groups, multi-label | 1.81 M | GoEmotions | macro F1 0.549 |
+| Doodle CNN | 6-class doodle classifier | 0.17 M | Quick, Draw! | accuracy 0.964 |
+| Conditional VAE | Doodle generator | 1.10 M | Quick, Draw! | normalized loss 0.264 |
+| Conditional GAN | Doodle generator (ACGAN) | 0.73 M | Quick, Draw! | best validation recognizability 0.834 |
+| Prompt GRU | Post → image-prompt draft (attention + copy) | 1.15 M | COCO captions | perplexity 2.33 |
+| Object CNN | 80 COCO object classes, multi-label | 0.09 M | COCO | macro F1 0.268 |
+| Activity CNN | 8 everyday activities + other | 1.23 M | Human Action Recognition + COCO | accuracy 0.647 |
+| Person / pose net | People boxes + 17 keypoints | 0.60 M | COCO | F1 0.434 at IoU ≥ 0.5 |
+| Expression CNN | 7 visible-expression classes | 0.47 M | FER-2013 | accuracy 0.527 |
+| **Qwen2.5-1.5B-Instruct** | Translation, ranking, captions, rewrites | 1.5 B | pretrained | — |
+
+These are small models with clear limits; the numbers come from each model's held-out test split. See [README.txt](README.txt) for training setups, data splits and per-class results.
+
+## Quick start
+
+**1. Install** (Python 3.12 recommended; 3.14 also works)
+
+```bash
+git clone https://github.com/DBAA21/PostPalette.git && cd PostPalette
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+**2. Get the trained weights** — they are published as a [Release asset](https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v2), not in git.
+
+```bash
+curl -LO https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip
+shasum -a 256 postpalette-models-v2.zip   # bcc09253a733ca089740cebe9908d8eda996e054517e88b044442d3883b9c7f7
+unzip -o postpalette-models-v2.zip 'artifacts/*' -d .
+```
+
+**3. Run**
+
+```bash
+.venv/bin/python server.py
+```
+
+Open <http://127.0.0.1:8765/>. The first meme or rewrite request downloads Qwen (~3 GB) and takes a little longer.
+
+<details>
+<summary><b>Windows (PowerShell)</b></summary>
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+(Get-FileHash .\postpalette-models-v2.zip -Algorithm SHA256).Hash
+Expand-Archive -LiteralPath .\postpalette-models-v2.zip -DestinationPath .\models-v2-tmp -Force
+Copy-Item -Path .\models-v2-tmp\artifacts -Destination . -Recurse -Force
+Remove-Item -Recurse -Force .\models-v2-tmp
+.\.venv\Scripts\python.exe server.py
+```
+</details>
+
+<details>
+<summary><b>Optional: GPT scene images</b></summary>
+
+```bash
+cp .env.example .env    # then set OPENAI_API_KEY in .env and restart the server
+```
+
+The key stays on the server and is never sent to the browser. Requests are billed by OpenAI per use. Every other feature works without it.
+</details>
+
+<details>
+<summary><b>Chrome extension</b></summary>
+
+Keep the server on port 8765, open `chrome://extensions/`, turn on **Developer mode**, click **Load unpacked** and choose the `extension/` folder. Select text on any page and click the PostPalette icon.
+</details>
+
+If a model is missing, the page says which file is absent and disables only that feature; meme recommendations fall back to Qwen-only ranking when the emotion weights are not installed.
+
+## Tests
+
+```bash
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+98 offline tests cover the model wrappers, every API route, the meme catalog, photo analysis, rewriting and the GPT Image adapter (including that API keys never reach logs or responses). Trained models, Qwen, Imgflip and OpenAI are all mocked, so the suite needs no weights and no network. GitHub Actions runs it on every push and pull request.
+
+## Project layout
+
+```
+server.py            local HTTP server and API routes
+models.py            Qwen + self-trained model loading and inference
+memes.py             Imgflip catalog, caching and shortlisting
+photo_*.py, people_analysis.py, activity_posts.py
+                     photo analysis and photo-to-post writing
+references.py        TF-IDF search over example posts
+image_api.py         OpenAI GPT Image adapter (server-side key)
+dist/                web page (plain HTML/CSS/JS, no build step)
+extension/           Chrome extension
+scratch/             model definitions, data preparation and training scripts
+scratch/experiments/ paused COCO scene-diffusion experiment
+tests/               offline test suite
+```
+
+## Limitations and responsible use
+
+- **Review everything.** Qwen can add details you never wrote, and the photo models misidentify objects, activities and expressions. The page asks you to confirm photo clues before any writing happens.
+- **Expressions are not emotions.** The expression model labels what a face looks like, not how a person feels; the app never infers relationships between people.
+- **Doodles are 28×28.** Upscaling adds no detail, and the CNN's category score is not a measure of drawing quality.
+- **Meme images are third-party content.** The app links to Imgflip sources; dataset licenses do not cover those images.
+- **External image generation** has not been confirmed as allowed for course credit, and its output is not counted as a self-trained result.
+
+## Data and credits
+
+[GoEmotions](https://github.com/google-research/google-research/tree/master/goemotions) (Apache-2.0) ·
+[Quick, Draw!](https://github.com/googlecreativelab/quickdraw-dataset) (CC BY 4.0) ·
+[COCO](https://cocodataset.org/) ·
+[Stanford 40 Actions](https://vision.stanford.edu/Datasets/40actions.html) ·
+[FER-2013](https://huggingface.co/datasets/Jeneral/fer-2013) ·
+[Human Action Recognition](https://huggingface.co/datasets/Bingsu/Human_Action_Recognition) ·
+[Imgflip API](https://imgflip.com/api) ·
+[Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) (Apache-2.0)
+
+Built as a team course project. Full setup notes, API reference, training commands and experiment records are in **[README.txt](README.txt)**.

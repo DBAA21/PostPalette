@@ -81,9 +81,9 @@ class DailyActivityTests(unittest.TestCase):
             r=write_photo_post([], '', 'concise', True, 'hugging', True)
             self.assertEqual(r['confirmed_activity'],'hugging')
             facts=writer.call_args.args[0]
-            self.assertIn('拥抱',facts)
-            self.assertNotIn('两个人',facts)
-            self.assertNotIn('朋友',facts)
+            self.assertIn('hugging',facts)
+            self.assertNotIn('two people',facts)
+            self.assertNotIn('friend',facts)
             self.assertTrue(writer.call_args.kwargs['photo'])
 
     def test_activity_binary_route_and_confirmed_writing_contract(self):

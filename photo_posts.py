@@ -19,11 +19,11 @@ def photo_model():
     import torch
     path = ARTIFACTS / "photo_tags/best.pt"
     if not path.is_file():
-        raise ModelError("照片 CNN 尚未训练。请按 README 准备并训练 photo_tags；不会用预训练视觉模型替代。")
+        raise ModelError("The photo CNN is not trained yet. Download or train photo_tags as described in the README; no pretrained vision model is used instead.")
     record = torch.load(path, map_location="cpu", weights_only=True)
     if (record.get("task") != "photo_tags" or record.get("initialization") != "random"
             or record.get("labels") != list(LABELS) or record.get("step", 0) < 1):
-        raise ModelError("照片模型的训练记录或 80 类标签不兼容。")
+        raise ModelError("The photo model has an incompatible training record or 80-class label set.")
     model = PhotoTagCNN(**record["config"]).cpu().eval()
     model.load_state_dict(record["model"], strict=True)
     return model, record
@@ -53,37 +53,37 @@ def recognize_photo(content):
                 selected += 1
                 item["suggested"] = selected <= 5
         return {"predictions": predictions, "step": record["step"], "device": "cpu", "native_size": 64,
-                "notice": "实验 CNN 只判断 80 类物体是否出现，不识别人物关系、地点、数量或活动。分数未经校准，请逐项确认。"}
+                "notice": "This experimental CNN only predicts whether each of 80 object classes appears. It does not identify relationships, places, counts or activities. Scores are not calibrated; confirm each item."}
 
 
 def write_photo_post(labels, context, style, confirmed, activity=None, activity_confirmed=False):
     if type(activity_confirmed) is not bool:
-        raise ValueError("活动确认状态必须为布尔值。")
+        raise ValueError("activity_confirmed must be a boolean.")
     if activity is not None and (not isinstance(activity,str) or activity not in ACTIVITY_NAMES):
-        raise ValueError("请选择支持的日常活动。")
+        raise ValueError("Choose a supported daily activity.")
     if activity is not None and activity_confirmed is not True:
-        raise ValueError("请先核对并确认日常活动。")
+        raise ValueError("Review and confirm the daily activity first.")
     if activity is None and activity_confirmed:
-        raise ValueError("请选择活动后再确认。")
+        raise ValueError("Choose an activity before confirming.")
     if (not isinstance(labels, list) or not 0 <= len(labels) <= 20
             or any(not isinstance(key, str) or key not in NAMES for key in labels)):
-        raise ValueError("请确认最多 20 个照片物体标签。")
+        raise ValueError("Confirm at most 20 photo object labels.")
     if not isinstance(context, str) or len(context) > 500:
-        raise ValueError("补充信息不能超过 500 个字符。")
+        raise ValueError("Additional context must be 500 characters or fewer.")
     if not labels and activity is None and not context.strip():
-        raise ValueError("请确认至少一个物体、日常活动或补充说明。")
+        raise ValueError("Confirm at least one object, daily activity or note.")
     if confirmed is not True:
-        raise ValueError("请先核对并确认照片线索。")
+        raise ValueError("Review and confirm the photo clues first.")
     if not isinstance(style, str) or style not in ("expand", "humor", "concise"):
-        raise ValueError("请选择有效的推文风格。")
+        raise ValueError("Choose a valid post style.")
     labels = list(dict.fromkeys(labels))
-    facts = "照片中可见：" + "、".join(NAMES[key] for key in labels) + "。" if labels else ""
+    facts = "Visible in the photo: " + ", ".join(NAMES[key] for key in labels) + ". " if labels else ""
     if activity is not None:
-        facts += "用户确认照片中的主要活动：" + ACTIVITY_NAMES[activity] + "。人数与人物关系未由此确定。"
+        facts += "The user confirmed the main activity in the photo: " + ACTIVITY_NAMES[activity] + ". This does not establish how many people there are or how they are related. "
     if context.strip():
-        facts += "用户补充：" + context.strip()
+        facts += "User note: " + context.strip()
     result = rewrite_post(facts, style, photo=True)
     result["confirmed_labels"] = labels
     result["confirmed_activity"] = activity
-    result["notice"] = "Qwen 仅根据你确认的活动、标签和补充写作，没有看到照片。请检查是否添加了未经提供的事实。"
+    result["notice"] = "Qwen wrote these only from the activity, labels and note you confirmed; it never saw the photo. Check for facts you did not provide."
     return result

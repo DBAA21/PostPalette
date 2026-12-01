@@ -30,7 +30,7 @@ class UnifiedPhotoTests(unittest.TestCase):
     def test_missing_module_preserves_other_results_and_reports_partial_failure(self):
         with patch('photo_analysis.recognize_activity',return_value={'suggestion':'eating'}),\
              patch('photo_analysis.recognize_photo',return_value={'predictions':[]}),\
-             patch('photo_analysis.analyze_people',side_effect=ModelError('人物模型不可用')):
+             patch('photo_analysis.analyze_people',side_effect=ModelError('people model unavailable')):
             result=analyze_photo(sample_image())
         self.assertEqual(result['activity']['suggestion'],'eating')
         self.assertIsNotNone(result['objects']);self.assertIsNone(result['people'])
@@ -43,11 +43,11 @@ class UnifiedPhotoTests(unittest.TestCase):
 
     def test_manual_background_only_still_requires_confirmation(self):
         with patch('photo_posts.rewrite_post',return_value={'versions':['a','b','c']}) as writer:
-            with self.assertRaises(ValueError):write_photo_post([], '两个人坐在椅子上。', 'concise', False)
+            with self.assertRaises(ValueError):write_photo_post([], 'Two people sitting on chairs.', 'concise', False)
             writer.assert_not_called()
-            result=write_photo_post([], '两个人坐在椅子上。', 'concise', True)
+            result=write_photo_post([], 'Two people sitting on chairs.', 'concise', True)
             self.assertEqual(result['confirmed_labels'],[])
-            self.assertIn('两个人坐在椅子上',writer.call_args.args[0])
+            self.assertIn('Two people sitting on chairs',writer.call_args.args[0])
             self.assertTrue(writer.call_args.kwargs['photo'])
 
     def test_http_combined_route_upload_and_asset(self):

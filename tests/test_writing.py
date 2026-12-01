@@ -20,17 +20,17 @@ class WritingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_rewrites(json.dumps({'versions': versions}))
 
-    def test_retrieval_finds_chinese_and_english_barbecue(self):
-        for post in ('今天和朋友去公园烧烤，差点把肉烤糊。', 'barbecue grill food with my friends'):
+    def test_retrieval_finds_english_barbecue(self):
+        for post in ('Had a barbecue with friends in the park and nearly burned the meat.', 'barbecue grill food with my friends'):
             result = find_references(post)
             self.assertEqual(result['matches'][0]['id'], 'barbecue')
             self.assertIn('AI', result['matches'][0]['source'])
 
     def test_unrelated_query_does_not_fabricate_references(self):
-        self.assertEqual(find_references('量子纠缠与拓扑绝缘体')['matches'], [])
+        self.assertEqual(find_references('quantum entanglement and topological insulators')['matches'], [])
 
     def test_study_and_pet_queries_are_content_specific(self):
-        self.assertEqual(find_references('论文终于提交了')['matches'][0]['id'], 'thesis')
+        self.assertEqual(find_references('Finally submitted my thesis')['matches'][0]['id'], 'thesis')
         self.assertEqual(find_references('cat kitten sleeping on sofa')['matches'][0]['id'], 'cat')
 
     def test_http_writing_routes(self):

@@ -12,6 +12,7 @@ def terms(text):
     english = re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower())
     stop = {"a", "an", "the", "i", "my", "we", "to", "in", "on", "at", "and", "with", "today", "was", "is", "went", "it", "of", "for"}
     output = [word for word in english if word not in stop]
+    # Chinese input is still indexed by 2/3-character segments; these common Chinese bigrams are stop words.
     for segment in re.findall(r"[\u3400-\u9fff]+", text):
         output.extend(segment[i:i + n] for n in (2, 3) for i in range(len(segment) - n + 1)
                       if segment[i:i + n] not in {"今天", "一起", "自己", "朋友", "一下", "可以", "一个", "时间"})
@@ -46,7 +47,7 @@ def find_references(post):
         if score >= 0.075:
             matches.append({"id": row["id"], "topic": row["topic"], "text": row["text"],
                             "score": round(score, 4), "matched_terms": shared[:4],
-                            "source": "AI 编写的项目示例 · 非真实用户帖子"})
+                            "source": "AI-written project example · not a real user post"})
     matches.sort(key=lambda row: (-row["score"], row["id"]))
     return {"matches": matches[:3], "method": "TF-IDF cosine (lexical baseline)",
             "corpus_count": len(documents), "corpus_description": corpus["description"]}

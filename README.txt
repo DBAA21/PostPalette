@@ -1,543 +1,704 @@
-PostPalette · 网络梗图推荐、自训提示词与 GPT 场景配图
+PostPalette · Meme recommendations, a self-trained prompt writer and GPT scene images for social posts
 
-下载当前完整模型（models-v2，2026-11-27）
-GitHub 源码不包含 artifacts/；权重通过 Release 附件发布，git clone 或下载源码 ZIP 不会自动下载权重。
-发布页：https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v2
-当前功能模型包：https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip
-校验文件：https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip.sha256
-将 ZIP 放在包含 server.py 的源码根目录，在 PowerShell 执行：
-   Expand-Archive -LiteralPath .\postpalette-models-v2.zip -DestinationPath . -Force
-已有自己的同名模型时请先备份。解压后直接得到 artifacts/<任务>/best.pt，不要再套一层 artifacts/。
-包内 9 个当前模型：emotion、cnn、vae、gan、prompt、photo_tags、person_pose、expression、daily_activity。
-附训练记录、已有测试指标、日常活动 calibration.json 与选模记录、VAE/GAN 样例、逐文件 SHA-256 清单。
-可用 Get-FileHash .\postpalette-models-v2.zip -Algorithm SHA256 与同页 .sha256 比较。
-旧 action 与暂停的 scene 模型放在同页 postpalette-experiments-v2.zip，可选下载，不是当前默认功能。
-只发布原始 best.pt；从最新批次续训还需本地 last.pt 与相同数据划分。原检查点已有的优化器/元数据保留。
-Qwen、数据集、.env、密钥、本机缓存和用户上传图片不在包内。Qwen 首次使用需另行下载。
-GPT 图片 API 密钥需各自配置。安装依赖后运行 server.py；已运行时须重启以清除模型缓存。
-旧 models-v1 仅含 4 个模型，不适用于本版全部功能；下文旧版发布说明仅作为历史记录。
+Recommends Imgflip memes for a social post (with "Refresh memes"), writes an editable English image prompt, and calls GPT Image to generate a scene image.
+It can also rewrite a post with the local Qwen model, find similar reference posts, write a post starting from a photo, or generate six categories of doodle stickers with self-trained VAE/GAN + CNN. The service listens only on 127.0.0.1:8765 and comes with a Chrome extension entry point.
+The page is in English, but Chinese posts are still accepted: Qwen translates them for the models, and rewrites of a Chinese post stay in Chinese.
 
-梗图库扩展（2026-11-27）
-旧版仅从 22 张模板中筛出 8 张。本版让完整 Imgflip 热门目录进入推荐，
-随项目附带本次获取的 100 张模板元数据（content/meme_catalog.json），加上用途与关键词标注。
-每次联网获取当前热门目录，成功后在内存缓存 10 分钟；失败后 1 分钟再试。
-历史热门目录保存在 .model-cache/memes/catalog.json，与内置目录合并去重，最多保留 500 张。
-断网依次使用上次成功缓存、随项目附带目录，最后才退回基础 22 张。图片本身仍需联网。
-先做词面/主题扩展检索，保留 18 张相关候选，加 6 张探索候选交给本地 Qwen 排序，返回 3 张。
-探索来自下一档候选，不保证每张图片都相关；最终仍需用户判断，尚无人工相关性评测指标。
-“换一批梗图”通过模板 ID 排除本轮已看/已排除的模板；候选不足 3 张时提示开启新一轮。
-浏览器仅保存最近 18 个模板 ID，后续推荐自动避开；不保存帖子内容，可清除网站存储重置。
-POST /api/suggest 新增可选 exclude_ids（最多 120 个数字字符串 ID），返回 catalog 状态与每张模板 ID。
-页面显示图库数量和在线/缓存状态；换一批不会改掉已编辑配文或已生成图片。
-这是热门模板检索，不是全网图片搜索；当前来源以欧美梗图为主，未接入中文梗图库。
-未使用新的预训练视觉模型，无需重新训练。公共目录请求不包含用户帖子。
 
-照片流程整合（2026-11-27，当前界面）
-现在统一为：添加照片 → 分析照片 → 核对写作线索 → 统一确认 → 三个可编辑草稿。
-一个“分析照片”按钮调用 /api/photo-analyze，一次上传后在本机依次分析活动、物体、人物。
-每个模块独立处理失败；某项模型不可用时，其余结果保留，仍可手动补充说明继续写作。
-主要活动与已选物体集中展示；80 个完整物体标签收进“添加或修改物体”，可以搜索、增删。
-候选分数、人物框、姿态与可见表情收进“查看识别详情与人物候选”。人物描述默认不用于写作，
-用户检查后可点击加入同一个补充说明框，也可直接填写自己确认的人数、地点、活动等内容。
-全部线索只需统一确认一次。修改活动、物体或补充说明后，旧确认和旧照片草稿自动清除。
-只填写人工说明也可以写作，不需要为了通过表单而强选不确定的活动或物体。
-照片草稿显示在照片区域内，可编辑、复制或“使用此版本”接入原帖、梗图推荐与配图流程。
-此处整合了操作与接口，没有重新训练模型；原模型效果、数据来源和课程边界保持原记录。
-旧 /api/photo-tags、/api/photo-activity、/api/photo-people 接口保留，供独立测试与旧客户端使用。
-新的照片界面脚本为 dist/photo.js，主应用在 dist/app.js，均无需额外构建即可由 server.py 提供。
+======================================================================
+1. Current usage
+======================================================================
 
-日常活动辅助写作（2026-11-26）
-本机首轮结果：最终选用随机初始化的 BatchNorm CNN（1233017 参数），最佳检查点第 8200 批，最后可续训状态第 8580 批。
-独立测试 1401 张：八类活动+other 九分类 accuracy=0.646681，macro F1=0.571414。
-仅看 667 张属于支持八类的照片，top-1 accuracy=0.604198，八类 macro F1=0.550783。
-明确建议 284/1401 张（覆盖率 20.27%），其中正确 219 张（建议精确率 77.11%）。其余保留为不确定，并非所有照片都能自动判断。
-自动建议门槛按验证集选定，当前开放吃东西、跑步、骑车、鼓掌、拥抱；喝东西、坐着、使用笔记本电脑暂不自动建议，仍可手动确认。
-验证集目标 80% 并未在测试集上完全达到；没有利用测试结果重新调低/调高门槛。旧 40 类模型使用不同任务与测试集，不直接比较准确率。
-两个配置均只用验证集比较，选择过程保存在 selection.json；GroupNorm 对照权重/日志保留在 groupnorm_baseline/。
-8 张事先按标签固定的测试照片均已通过真实二进制接口检查，所有结果保留在 artifacts/daily_activity/demo/api_results.json，包括误判和未给建议的样例。
+1. Install (first time)
+----------------------------------------------------------------------
+The development machine uses Python 3.12; on macOS, Python 3.14 has also been verified to install and pass the offline tests.
+All local inference is pinned to the CPU. No GPU is needed, and you do not need the CUDA build of PyTorch.
 
-照片 → 自训整图活动 CNN → 用户核对/修改 → 本地 Qwen 生成三个推文版本。
-支持八类：吃东西、喝东西、跑步、骑自行车、鼓掌、坐着、使用笔记本电脑、拥抱。
-这是整张照片的主要活动分类，不是每个人动作检测，也不能由活动判断人数、关系或心情。
-旧 Stanford40 逐人物动作分类已从默认推理中停用，原权重和评估保留作为实验记录。
-原人物计数/表情功能已整合到统一分析，在“识别详情与人物候选”中展示，仍需人工核对。
+macOS / Linux (terminal):
+   cd PostPalette
+   python3 -m venv .venv
+   .venv/bin/python -m pip install -r requirements.txt
 
-训练数据：https://huggingface.co/datasets/Bingsu/Human_Action_Recognition
-仅下载有标注的官方 HF train（12600 张）；该仓库 test 的 labels 全为占位 0，未用于训练或评估。
-从 15 个原始活动中选取上述 8 类，其余 7 类合为 other；添加原 COCO 划分中无可辨人物标注的照片作为负例。
-预处理：160×160 等比缩放补灰边、保留整张照片，运行时不依赖人物框或关键点。
-使用 dHash64 汉明距离≤4（含水平镜像）建相似组，每组保留分辨率最高的一张；原活动标签冲突组丢弃。
-随后按原 15 类分层划分 80/10/10，COCO 负例沿用已有 train/val/test 边界并排除相似照片。
-本机实际 train/val/test：10729/1401/1401 张；训练集八个支持活动各有约 663–671 张。
-相似哈希去重不能保证按人物身份或原始网站来源隔离，指标仍有数据偏差风险。
-另审计了统一预处理后的跨划分像素：完全相同照片为 0；跨来源近似哈希命中 9 对，经逐对查看均为不同照片（共同竖图补边/背景导致碰撞）。
-数据清单保存来源 revision、原始 Parquet SHA256、样本来源、分组与划分记录。
+Windows (PowerShell):
+   cd PostPalette
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-模型为随机初始化的小型残差 CNN，不下载或加载任何外部视觉权重。
-训练均衡抽取八类活动，并为 other 负例安排约 30% 的采样；使用轻微位置/缩放/翻转/色彩增强、标签平滑与 EMA。
-验证 macro F1 选择 best.pt；BatchNorm 配置在验证前用固定的 512 张训练图重新计算平均权重对应的归一化统计量。
-初轮还保留 GroupNorm + 全类别均衡采样配置作为验证集对照，最终只对选定配置进行独立测试。
-内部为 8 类活动 + other 共 9 类。other 只是训练负例，不代表覆盖所有未知照片。
-验证集先从固定候选值中选择 other 的单一 logit 偏移，补偿采样与实际负例比例的差异。
-随后为每个支持活动选择建议阈值：至少 12 条建议，经验精确率≥0.8，第一/第二名分差≥0.15。
-达不到条件的类别不自动建议；这不是置信度校准，也不能保证用户照片上达到 80% 正确率。
-只在训练、独立测试、阈值记录与 best.pt 对应时启用自动分析，未就绪仍可手动选择活动写作。
-活动必须由用户勾选确认，API 也会验证。只确认活动时可以不选择物体，给 Qwen 的活动线索不自动添加人数或人物关系；LLM 生成的草稿仍可能增加未提供的细节，必须核对。
-照片仅发往本机 /api/photo-activity；Qwen 收到的是已确认的活动名称/物体/背景，不接收图片。
-线索很少时 Qwen 可能只写出简短描述句；仍需用户润色或补充背景，不保证自动得到自然、无事实偏差的成稿。
+The first time you recommend memes or translate Chinese, Qwen/Qwen2.5-1.5B-Instruct (about 3 GB) is downloaded from Hugging Face
+and cached in .model-cache/.
 
-准备/训练/评估：
+2. Download the group's trained models (models-v2, no retraining needed)
+----------------------------------------------------------------------
+The GitHub source does not include artifacts/. These large files are excluded on purpose; the training results are not missing.
+Neither git clone nor the source ZIP downloads the weights. All self-trained models for the current features are published separately on GitHub Releases:
+   Release page: https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v2
+   Model bundle: https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip
+   Checksum:     https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip.sha256
+v2 ZIP SHA-256: bcc09253a733ca089740cebe9908d8eda996e054517e88b044442d3883b9c7f7
+
+Download the ZIP into the project root that contains server.py. If you already have your own trained weights with the same names, back them up first; the commands below overwrite them.
+Extract only the artifacts/ part, so MODEL_INSTALL.txt and MODEL_MANIFEST.json from the bundle do not end up in the project root:
+
+macOS / Linux:
+   shasum -a 256 postpalette-models-v2.zip      # the output should match the SHA-256 above
+   unzip -o postpalette-models-v2.zip 'artifacts/*' -d .
+(The .sha256 file uses Windows line endings, so shasum -c on macOS reports that the file cannot be found. Compare the printed hash directly instead.)
+
+Windows (PowerShell):
+   (Get-FileHash .\postpalette-models-v2.zip -Algorithm SHA256).Hash   # should match the SHA-256 above (case-insensitive)
+   Expand-Archive -LiteralPath .\postpalette-models-v2.zip -DestinationPath .\models-v2-tmp -Force
+   Copy-Item -Path .\models-v2-tmp\artifacts -Destination . -Recurse -Force
+   Remove-Item -Recurse -Force .\models-v2-tmp
+
+After extraction you get the 9 current models at artifacts/<task>/best.pt. Do not nest another artifacts/ folder:
+   emotion          Emotion Transformer Encoder              python -m scratch.train emotion
+   cnn              Doodle filter CNN                        python -m scratch.train cnn
+   vae              Conditional VAE doodle generator         python -m scratch.train vae
+   gan              Conditional GAN doodle generator         python -m scratch.train gan
+   prompt           Prompt-draft GRU encoder-decoder         python -m scratch.prompt_train
+   photo_tags       80-class photo object tag CNN            python -m scratch.photo_train
+   person_pose      Person boxes and 17 keypoints            python -m scratch.person_train
+   expression       Visible-expression CNN                   python -m scratch.people_train expression
+   daily_activity   Whole-photo daily-activity CNN (with calibration.json)   python -m scratch.activity_train
+The bundle also contains training records, test metrics, the daily-activity model-selection record, VAE/GAN samples and a per-file SHA-256 manifest.
+The old action model and the paused scene model are in postpalette-experiments-v2.zip on the same page. That download is optional and not part of the current default features.
+Only the original best.pt files are published (the optimizer state and metadata already in those checkpoints are kept); continuing from the latest batch also needs a local last.pt and the same data split.
+The old models-v1 bundle contains only the first 4 doodle/text models (no gan and no photo models) and does not cover all features of this version.
+The ZIP, .sha256, .manifest.json, MODEL_INSTALL.txt and MODEL_MANIFEST.json are in .gitignore,
+so they will not be committed even if they are left in the root by mistake.
+
+On load, the code checks the task name, random-initialization flag, training steps, label order and vocabulary recorded in each checkpoint,
+and accepts only files produced by this project's training scripts. Restart the service after adding or replacing weights to clear the in-process model cache.
+The bundle does not contain Qwen weights (downloaded automatically on first use), a GPT image API key, raw data, local caches or user-uploaded images.
+Model metrics and quality limits are in sections 3 and 5 and in the bundle notes; in particular, CNN classification accuracy is not a measure of sticker generation quality.
+
+What each feature needs:
+   Recommend memes             Qwen only; with emotion weights it also uses the emotion hint, and without them it degrades to Qwen only
+   Build prompt from post      prompt weights (Chinese posts also need Qwen for translation)
+   GPT scene image             OPENAI_API_KEY (see section 4)
+   Doodle sticker              cnn, plus the vae or gan weights for the selected doodle model
+   Polish your post            Qwen only
+   Find similar references     no model (TF-IDF lexical retrieval)
+   Start from a photo          photo_tags, daily_activity, person_pose, expression; if one model is unavailable, the other results are still shown
+
+3. Configure GPT Image (optional)
+----------------------------------------------------------------------
+macOS / Linux:   cp .env.example .env
+Windows:         Copy-Item .env.example .env
+Edit .env on your machine and fill in OPENAI_API_KEY. Detailed instructions and verification steps are in section 4.
+The service also starts without it; only the generate button for "GPT scene image" is disabled.
+
+4. Start
+----------------------------------------------------------------------
+macOS / Linux:   .venv/bin/python server.py
+Windows:         .\.venv\Scripts\python.exe server.py
+
+Open http://127.0.0.1:8765/ in a browser and stop the service with Ctrl+C. You can choose another port with --port,
+but the Chrome extension always connects to 8765.
+
+5. Page status
+----------------------------------------------------------------------
+On load the page reads GET /api/health, disables features that cannot work, and writes the reason under the button:
+   - The badge in the top-right corner shows "Local service connected", "Some models are not trained", "Missing model dependencies" or "Start the local service".
+     It shows "Some models are not trained" when any self-trained weight is missing.
+   - Missing prompt weights: "Build prompt from post" is disabled.
+   - Missing cnn weights or the weights of the selected doodle model (VAE / GAN): "Generate image" is disabled in doodle mode; this is re-checked when you switch models.
+   - OPENAI_API_KEY not configured: "Generate image" is disabled in "GPT scene image" mode.
+   - Missing emotion weights: "Use emotion model" is unchecked and disabled automatically; recommendations still work.
+When a recommendation is degraded (the emotion model was not used, or Qwen did not return a valid doodle category), the status bar lists the reasons in yellow.
+The photo area shows the availability of its own models based on /api/health; see "Photo workflow integration" in section 3.
+
+6. How to use
+----------------------------------------------------------------------
+Meme recommendations: type a post or click "Try an example", then click "Recommend memes". You get three Imgflip memes, a doodle category and an English caption;
+   "Refresh memes" avoids templates already shown in this round. See "Meme library expansion" in section 3.
+Polish your post: in "Polish your post", choose expand, humor or concise and click "Generate 3 versions"; "Find similar references" searches the bundled examples.
+Start from a photo: open "Start from a photo", upload a photo → analyze → review the clues → confirm once → three editable drafts.
+Scene image:
+   1) Set the generator to "GPT scene image" and click "Build prompt from post". This does not call the paid API.
+      Chinese posts are first translated by the local Qwen model, which can be slow; English posts go straight to the self-trained GRU.
+   2) Check the model draft and the editable prompt. You can also type a prompt by hand for comparison; manual text does not count as self-trained model output.
+   3) Click "Generate image". Only now is the current prompt sent to OpenAI, billed by usage; the output is a 1024×1024 PNG.
+Doodle sticker: set the generator to "Doodle sticker", choose "Conditional VAE" or "Conditional GAN" under "Doodle model", then pick a category, color, seed and
+   "Cover" or "Transparent sticker", generate and click "Download PNG". Both models generate 16 candidates and the CNN picks one by its score for the target category;
+   the same seed is reproducible within one model, and switching models gives a different image.
+   The VAE output is 28×28 and is scaled up and laid out at 512×512. The caption is copied separately and is not written into the PNG.
+
+7. Chrome extension
+----------------------------------------------------------------------
+Keep the service running on the default port 8765. Turn on Developer mode at chrome://extensions/,
+click "Load unpacked" and select the extension/ folder.
+Select post text on a normal web page, then click the PostPalette icon; the workspace opens with the selected text.
+Special pages such as browser settings do not let extensions read the selection; paste the text into the workspace instead.
+
+8. Offline tests
+----------------------------------------------------------------------
+macOS / Linux:   .venv/bin/python -m unittest discover -s tests -v
+Windows:         .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+All tests run offline. Self-trained models, Qwen, Imgflip and OpenAI calls are replaced with mocks, so no weights or API key are needed.
+   tests/test_models.py          normal, missing-weight degrade and invalid-category paths of suggest / generate_prompt / generate_image
+   tests/test_routes.py          HTTP behavior and input validation of /api/image, /api/suggest and /api/prompt
+   tests/test_image_pipeline.py  GPT Image integration, no secrets in logs, routing and Origin checks
+   tests/test_gan.py, test_memes.py, test_writing.py, test_photo_*.py, test_people.py, test_daily_activity.py
+                                 GAN, meme library, rewriting and reference retrieval, photo and person analysis
+GitHub Actions (.github/workflows/tests.yml) runs the same tests on every push and pull request.
+It installs the CPU build of PyTorch, downloads no weights and calls no external API.
+Passing tests does not mean real image generation has been verified; see section 4.
+
+
+======================================================================
+2. API
+======================================================================
+
+GET  /api/health      Whether dependencies are installed, whether doodle/text weights exist (checkpoints), whether the image API is configured,
+                      and the availability of photo_tags, people_models and daily_activity; never returns secrets.
+POST /api/suggest     {"post": "...", "use_sentiment": true}
+                      Optional "exclude_ids" (up to 120 template IDs, used by "Refresh memes").
+                      Returns memes (with template id), category (may be null), caption, sentiment, catalog (library status), plus
+                      emotion_requested, emotion_used, degraded and notices (reasons for degrading).
+POST /api/prompt      {"post": "..."}  Returns the model draft, the assembled prompt, the training step and whether translation was used.
+POST /api/gpt-image   {"prompt": "..."}  Returns a PNG. This is the only external image-generation entry point.
+POST /api/image       {"category", "color", "mode", "seed", "generator": "vae"|"gan"}  Returns a self-trained doodle PNG.
+POST /api/rewrite     {"post": "...", "style": "expand|humor|concise"}  Returns three versions rewritten by Qwen.
+POST /api/references  {"post": "..."}  Returns the top three lexically matching reference examples; no model and no network.
+POST /api/photo-analyze  Raw photo bytes (image/jpeg|png|webp, ≤8 MB); returns activity, object and person analysis in one call.
+POST /api/photo-tags, /api/photo-activity, /api/photo-people  Same input; each returns one part (kept for old clients and tests).
+POST /api/photo-post  {"labels", "context", "style", "confirmed": true, "activity", "activity_confirmed"}
+                      Writes three post drafts from the text clues the user confirmed; does not accept images.
+Only requests from the local workspace are accepted (Host and Origin are checked).
+Paid image requests are never retried automatically; the service handles one image request at a time.
+When a model or external service fails, the API returns 503 with an explanation and the terminal logs diagnostics (image API logs have secrets removed).
+
+
+======================================================================
+3. Modules and course topics
+======================================================================
+
+The current version uses "a pretrained LLM (Qwen) + models trained from scratch by the group + an external image API".
+The text and doodle part has five self-trained models: emotion Encoder, CNN, conditional VAE, conditional GAN and prompt GRU;
+the photo part has four more self-trained models for object tags, person keypoints, visible expressions and daily activities (see "Photo models" below).
+Having preparation code and data does not mean a model has been trained; check /api/health to see whether the weights exist.
+
+- Transformer Encoder (emotion): a randomly initialized two-layer Encoder with a training-set vocabulary and random word embeddings,
+  trained on eight merged GoEmotions emotion groups with a multi-label BCE loss.
+- Prompt draft (scratch/prompt_model.py): random word embeddings + GRU Encoder/Decoder + dot-product attention + a copy-probability mixture.
+  No pretrained text encoder, word embeddings or other non-LLM weights are loaded.
+- Traditional GenAI (VAE): a randomly initialized conditional VAE trained on six QuickDraw image categories,
+  using a BCE reconstruction loss and KL regularization to learn a latent space that can be sampled per category.
+- Traditional GenAI (GAN): a randomly initialized conditional GAN (ACGAN) trained on the same six-category QuickDraw data
+  and the same split. The discriminator has two output heads (real/fake and the six classes); the generator uses a label-flipped adversarial loss plus a classification loss.
+  It is a second doodle model selectable on the page, not a controlled experiment for comparing it with the VAE.
+- CNN (doodle filter): an independently, randomly initialized convolutional classifier that recognizes the six doodle categories. The VAE and GAN each generate 16 candidates,
+  and the CNN ranks them by the target-category score and picks one. All three share a fixed data split.
+- LLM: Qwen/Qwen2.5-1.5B-Instruct, the only model on the machine that loads external pretrained weights.
+  It handles Chinese translation, meme candidate ranking, doodle category choice, short captions, post rewriting and writing from photo clues.
+- External image API: scene images call OpenAI GPT Image; this use must be disclosed clearly.
+
+Course boundary: GPT image generation is integrated because the group currently chose it; the course materials list LLMs such as ChatGPT but do not explicitly allow image capabilities.
+This README therefore does not claim that the instructor approved external image generation, and API output is not counted as a from-scratch image-model result.
+
+What the prompt model was actually trained on
+scratch/prompt_train.py: denoising sequence generation on human COCO 2017 captions on the CPU; 0–20% of words are dropped at random,
+some inputs get conversational prefixes such as "today I saw", and the target is the full original caption. Training labels are not synthesized by an LLM.
+It reuses the train/val/test captions of the existing 20000/500/500 photos, split in isolation by image ID.
+The vocabulary comes only from training captions; validation token NLL selects best.pt; an independent test set reports NLL/perplexity.
+The training goal is caption denoising, not human-labeled "social post → best image prompt" data.
+So there is a distribution gap for conversational, abstract posts and complex new scenes, and the model may repeat, drop words or make things up.
+The model reads at most the first 39 words. The final prompt explicitly keeps the full English post as the factual basis; the model draft is for reference only.
+Decoding stops early when a three-word combination repeats, to avoid loops; this is an explicit decoding rule, not a new training result.
+The style instructions and facts-first rule in the final prompt are assembled by the program and are not claimed to be learned by the model.
+This model is a new research module and does not replace the retained VAE/CNN experiments for the course.
+
+Meme sources
+https://imgflip.com/api
+The full public popular-template directory, the history cache and the bundled snapshot are merged for recommendation; after usage annotations and topic-word retrieval, Qwen ranks them.
+If the directory request fails, the last cache or the bundled snapshot is used; thumbnails still need the internet. Post content is never sent to Imgflip.
+Images show their source links; the dataset licenses are not the same as the licenses of third-party meme images.
+
+
+The feature notes below come from teammates' development records (2026-11-25 to 27), translated without changing their content. Commands are written for Windows; on macOS / Linux replace .\.venv\Scripts\python.exe with .venv/bin/python.
+
+Meme library expansion (2026-11-27)
+The old version picked 8 templates out of 22. This version lets the full Imgflip popular directory into recommendations,
+and ships the metadata of the 100 templates fetched this time (content/meme_catalog.json), with usage and keyword annotations.
+Each time, the current popular directory is fetched online and cached in memory for 10 minutes after a success; after a failure it retries after 1 minute.
+The history of popular directories is saved in .model-cache/memes/catalog.json, merged with the bundled directory and de-duplicated, keeping at most 500 templates.
+Offline, it uses the last successful cache, then the bundled directory, and only then the basic 22 templates. The images themselves still need the internet.
+Lexical/topic-expansion retrieval keeps 18 relevant candidates, adds 6 exploration candidates, and the local Qwen ranks them and returns 3.
+Exploration candidates come from the next tier and are not guaranteed to be relevant; the user still has to judge, and there is no human relevance evaluation metric yet.
+"Refresh memes" excludes templates already seen or excluded in this round by template ID; when fewer than 3 candidates remain, it suggests starting a new round.
+The browser stores only the last 18 template IDs and later recommendations avoid them; post content is not stored, and clearing site storage resets it.
+POST /api/suggest gained an optional exclude_ids (up to 120 numeric-string IDs) and returns the catalog status and each template's ID.
+The page shows the library size and online/cached status; refreshing does not change an edited caption or a generated image.
+This is popular-template retrieval, not a web-wide image search; the current sources are mainly Western memes, and no Chinese meme library is connected.
+No new pretrained vision model is used and no retraining is needed. Requests for the public directory do not include user posts.
+
+Photo workflow integration (2026-11-27, current interface)
+The flow is now: add a photo → analyze the photo → review the writing clues → confirm once → three editable drafts.
+A single "Analyze photo" button calls /api/photo-analyze; after one upload, activity, objects and people are analyzed in turn on the local machine.
+Each module handles its own failures; if one model is unavailable, the other results are kept and you can still add notes by hand and continue writing.
+The main activity and selected objects are shown together; the full list of 80 object labels is under "Add or change objects", where you can search, add and remove.
+Candidate scores, person boxes, poses and visible expressions are under "Recognition details and people candidates". Person descriptions are not used for writing by default;
+after checking them, the user can click to add them to the same notes box, or type the number of people, place, activity and other facts they confirmed.
+All clues are confirmed once. After changing the activity, objects or notes, the old confirmation and old photo drafts are cleared automatically.
+You can write with only manual notes; you do not have to force an uncertain activity or object just to pass the form.
+Photo drafts appear in the photo area and can be edited, copied, or sent with "Use this version" into the original post, meme recommendation and image flows.
+Photo drafts are written in English.
+This integrates the interaction and API only; no model was retrained, and the original model results, data sources and course boundary remain as recorded.
+The old /api/photo-tags, /api/photo-activity and /api/photo-people endpoints are kept for standalone tests and old clients.
+The new photo interface script is dist/photo.js and the main app is dist/app.js; both are served by server.py without a build step.
+
+Post rewriting and reference retrieval (2026-11-25)
+Under the post box, choose expand, humor or concise in "Polish your post" and click "Generate 3 versions".
+The local Qwen model handles Chinese and English directly and returns three editable versions on the CPU (a Chinese post is rewritten in Chinese); it calls no paid API and adds no training.
+The model is told to keep the facts, but this is not a guarantee of factual consistency; people, places, numbers and other details must be checked.
+Clicking "Use this version" replaces the current post and clears old recommendations, images and prompts, so old results do not stay attached to new text.
+"Restore previous text" keeps only the content before the most recent replacement on this page and never writes the post to disk.
+
+"Find similar references" searches 24 AI-written examples in content/reference_posts.json.
+These are project examples, not real user posts; they do not come from internet search and are not claimed to be the teammates' original data.
+It uses TF-IDF cosine similarity over consecutive two/three-character Chinese fragments (CJK Unified Ideographs) and English words.
+Chinese and English keywords are indexed together; this is lexical retrieval, with no pretrained embeddings, Sentence-BERT or self-trained semantic model.
+The page shows the matched words, the source note and the score; when there are not enough lexical matches it returns nothing and does not invent sources.
+This is a small retrieval baseline for validating the flow and does not represent open-domain semantic retrieval quality.
+You can add licensed reference texts to the JSON, keeping a unique id, topic, text, keywords and matching source information, and restart the service to rebuild the index.
+The single example source label in the file currently applies only to AI examples; before adding other sources, update the per-entry source fields and display logic.
+POST /api/rewrite {"post":"...","style":"expand|humor|concise"} returns three versions and a model note.
+POST /api/references {"post":"..."} returns the top three lexical matches and a note about the reference library; this endpoint has no model dependency and no network access.
+Course mapping: rewriting is an allowed LLM application; TF-IDF is a retrieval baseline and is not counted as a new neural-network course topic.
+
+
+======================================================================
+4. GPT Image verification (for teammates)
+======================================================================
+
+So far GPT Image has only been tested offline with mocks and has never been called with a real key. A teammate with API credit should verify it once with the steps below.
+
+1. Settings
+----------------------------------------------------------------------
+Three variables, in the .env file in the project root (copied from .env.example):
+   OPENAI_API_KEY=sk-...                 required
+   POSTPALETTE_IMAGE_MODEL=gpt-image-1.5 optional, default gpt-image-1.5, must start with gpt-image-
+   POSTPALETTE_IMAGE_QUALITY=medium      optional, low / medium / high / auto, default medium
+The service reads only these three variable names from .env and ignores other lines.
+If a system environment variable with the same name already exists, it wins; the value in .env does not override it.
+Restart the service after changing them.
+
+.env is ignored by .gitignore (only .env.example goes into Git). Do not commit .env,
+do not send the key in chat, screenshots or teammates' archives, and do not type it into the web page.
+Before committing, you can run git status to confirm .env is not in the list of files to commit.
+
+2. Confirm the key was read
+----------------------------------------------------------------------
+After starting the service, run:
+   curl -s http://127.0.0.1:8765/api/health
+The response should contain "image_api": {"configured": true, "model": "...", "quality": "..."}.
+The endpoint only reports whether a key is configured; it never returns the key itself.
+The "GPT scene image" area of the page also shows "Image API configured · model · quality", and the generate button becomes available.
+
+3. A minimal-cost real call
+----------------------------------------------------------------------
+API requests are billed by usage, separately from a ChatGPT subscription. To keep the cost as low as possible:
+   - Set POSTPALETTE_IMAGE_QUALITY=low in .env and restart the service (the size is fixed at 1024×1024).
+   - Send only one request with a short hand-written prompt; there is no need to run Qwen or the self-trained models first.
+
+macOS / Linux:
+   curl -s -X POST http://127.0.0.1:8765/api/gpt-image \
+        -H "Content-Type: application/json" \
+        -d '{"prompt":"a red apple on a white table"}' -o gpt-test.png
+   file gpt-test.png        # on success it shows PNG image data, 1024 x 1024
+Windows (PowerShell):
+   Invoke-WebRequest -Method Post -Uri http://127.0.0.1:8765/api/gpt-image `
+        -ContentType "application/json" -Body '{"prompt":"a red apple on a white table"}' -OutFile gpt-test.png
+You can also type a prompt on the web page and click "Generate image" once.
+
+On failure the response is a JSON error message, and the terminal running the service prints one diagnostic line, for example:
+   Inference failed (/api/gpt-image): OpenAI HTTP 403 request_id=req_... type=... code=... message=...
+The key and any fragment starting with sk- in the log are replaced with [REDACTED].
+After a timeout, check the OpenAI usage page to see whether the request was processed before deciding to retry, to avoid being billed twice.
+
+4. Behavior and alternatives when the model is not available to your account
+----------------------------------------------------------------------
+When gpt-image-1.5 is not available, the page shows one of these errors:
+   403  "This API project has no access to the image model. Check account permissions or organization verification."
+        GPT Image models usually require the OpenAI organization to complete Organization verification first.
+   404  "The image model is unavailable. Check the configured model name."
+   400  "The image request was rejected. Adjust the description or check the model settings." (an unaccepted model name or parameter can also give 400)
+See the message field in the terminal log for the exact reason.
+Alternative: change POSTPALETTE_IMAGE_MODEL in .env to gpt-image-1, restart the service and try again.
+If the cheaper gpt-image-1-mini is listed for your account, you can use that too.
+Go by the models currently listed in the OpenAI console.
+
+5. Report the result
+----------------------------------------------------------------------
+After verifying, send the result to [owner: to be filled in], including:
+   - the date, the model name and the quality used
+   - success or failure; on failure, the Inference failed line from the terminal (already redacted, safe to paste)
+   - on success, the generated gpt-test.png and the cost of this request shown on the OpenAI usage page
+Do not attach .env or the key to the report.
+
+
+======================================================================
+5. Training and data (reference only, not needed to run the app)
+======================================================================
+
+The commands below download data or train models; use them only when you need to produce the artifacts/ weights again.
+Commands are written for Windows; on macOS / Linux replace .\.venv\Scripts\python.exe with .venv/bin/python.
+
+Emotion / CNN / VAE
+----------------------------------------------------------------------
+Prepare data and check only, without training:
+   .\.venv\Scripts\python.exe -m scratch.prepare
+   .\.venv\Scripts\python.exe -m scratch.check
+prepare does not import PyTorch or load models. check only runs CPU forward passes and data checks; it does no backpropagation and does not update weights.
+The preparation script downloads GoEmotions and six QuickDraw categories, taking the first 8000 samples per category.
+Data is in data/ and training output in artifacts/; neither is committed to Git.
+If the data is already prepared, just run check; running prepare again rebuilds the data with the same rules.
+
+The commands below actually start training:
+   .\.venv\Scripts\python.exe -m scratch.train cnn --epochs 12
+   .\.venv\Scripts\python.exe -m scratch.train vae --epochs 40
+   .\.venv\Scripts\python.exe -m scratch.train emotion --epochs 15
+The GAN needs a trained CNN first, because it selects checkpoints by how often the CNN recognizes the target category on the validation set:
+   .\.venv\Scripts\python.exe -m scratch.train gan --epochs 40
+Run them in order. The default device for emotion/cnn/vae is CUDA; add --device cpu to train on the CPU.
+The default device for gan is the CPU; the model has only about 730,000 parameters, one epoch takes about 18 seconds on this machine, and no GPU is needed.
+The default learning rate for gan is 2e-4 (a common value for DCGAN/ACGAN), unlike 0.001 for the other three tasks;
+pass --lr to override it; the checkpoint records the value actually used.
+gan does not support --evaluate: the generator has no meaningful test-set loss, and we should not invent a metric just for uniformity that could be quoted wrongly.
+Look at artifacts/gan/samples.png and the per-epoch validation recognizability in artifacts/gan/history.json instead.
+That recognizability only says whether the CNN recognizes the category; it does not measure appearance or say whether the GAN is better or worse than the VAE;
+the GAN selects checkpoints by this metric and the VAE by validation loss, so their selection criteria differ by design.
+The CNN only runs forward passes during GAN training and takes no part in the generator's backpropagation.
+The epoch counts above are a starting configuration; quality and time need to be evaluated after the first training run.
+Resume example:
+   .\.venv\Scripts\python.exe -m scratch.train vae --epochs 60 --resume
+Resuming keeps the original data, seed, learning rate and batch size. last.pt stores the last complete epoch,
+and best.pt is selected on the validation set. If training stops mid-epoch, it resumes from the last complete epoch.
+Every new training run starts from random weights; the text vocabulary is built only from the training set and no external word embeddings are loaded.
+
+Evaluate after training (these commands do not update weights):
+   .\.venv\Scripts\python.exe -m scratch.train cnn --evaluate
+   .\.venv\Scripts\python.exe -m scratch.train vae --evaluate
+   .\.venv\Scripts\python.exe -m scratch.train emotion --evaluate
+The test set is not used for training or model selection. Results are written to each task's test_metrics.json.
+emotion reports macro/micro F1 and per-class F1; CNN reports accuracy and macro F1;
+VAE reports per-image BCE, KL and the normalized total loss. VAE evaluation reconstructs from the latent mean,
+which checks reconstruction rather than fully evaluating generation quality. history.json stores per-epoch training/validation metrics and timing.
+The VAE's samples.png shows prior samples with a fixed random seed, one row per data category.
+The CNN class confidence only measures how strongly a category is recognized; appearance needs a separate human evaluation.
+
+First training results on this machine (2026-11-21)
+CNN trained for 12 epochs; on 4800 test images, accuracy 0.963958 and macro F1 0.964001.
+The emotion Encoder trained for 15 epochs; epoch 8 was selected by validation macro F1; on 5421 test items,
+macro F1 0.548626 and micro F1 0.598926. It overfits later in training, and emotion predictions still make mistakes.
+The conditional VAE trained for 40 epochs; the normalized reconstruction plus KL loss on the test set is 0.263622,
+with per-image BCE 179.712589 and KL 26.966696. These numbers are not accuracy.
+The samples are in artifacts/vae/samples.png and still show blur, deformation and category confusion.
+All three models are randomly initialized by scratch/networks.py; trained weights and raw records are saved in artifacts/.
+
+First conditional GAN training results (2026-11-25, CPU)
+729096 trainable parameters (552897 on the generator side, 176199 on the discriminator side); 40 epochs in about 723 seconds,
+about 18 seconds per epoch on average, batch size 128, lr 2e-4, seed 2026. Training ran in two segments with one resume in between.
+Validation recognizability was 0.4192 at epoch 1, 0.8104 at epoch 10, and peaked at 0.8335 at epoch 16;
+it then fluctuated between 0.7840 and 0.8290 and was 0.7840 at epoch 40. best.pt is therefore from epoch 16.
+Recognizability is computed with the trained CNN on the validation set and measures whether the CNN recognizes the target category;
+it does not measure appearance and is not a comparison with the VAE, because the two use different selection criteria.
+GAN loss does not relate monotonically to generation quality, so checkpoints are selected with this metric rather than the loss.
+The samples are in artifacts/gan/samples.png, six rows for the six categories, with clear variation within each row
+and no mode collapse; cat ears, cup handles and flower stems are mostly formed, but lines are still scratchy and details are unstable.
+
+Prompt GRU
+----------------------------------------------------------------------
+The training data data/coco/{train,val,test}.json is produced by the COCO preparation script (which moved with the COCO experiment to
+scratch/experiments/; see section 6). With these three JSON files you can train directly, without downloading photos or generating Qwen features:
+   .\.venv\Scripts\python.exe -m scratch.prompt_train --steps 3000 --minutes 10
+Resume:
+   .\.venv\Scripts\python.exe -m scratch.prompt_train --resume --steps 6000 --minutes 10
+Evaluate:
+   .\.venv\Scripts\python.exe -m scratch.prompt_train --evaluate
+artifacts/prompt/last.pt is updated atomically every batch, saving the model, optimizer and random state; best.pt is selected on the validation set.
+Create the file artifacts/prompt/STOP to pause after the current batch, and delete it before resuming.
+Restart the service after replacing the weights. Lower NLL does not prove better images; an independent human comparison is needed:
+fix the same API model, quality and style, and compare "image directly from the original post" with "image from the self-trained prompt".
+Use real posts not used for training or tuning, generate several times, and rate how well people, actions and places match, and any unsupported details.
+
+Initial results on this machine (2026-11-22, CPU)
+1146241 parameters, 1200 steps; 100007 training captions and 2501 independent test captions.
+Validation NLL at step 1200 is 0.907317; test NLL 0.846904, perplexity 2.332414.
+Test results are in artifacts/prompt/test_metrics.json. Weights are not committed to Git and are provided in the models-v2 bundle (see section 1.2).
+An English barbecue scene description is mostly copied through; the conversational example "Today I went to the beach ..."
+once produced "the to the beach with friends friends friends.", which shows the conversational rewriting ability is still weak.
+This version is a runnable experimental baseline and cannot be claimed to be better than using the original post directly. The page keeps the original post and the draft for checking.
+
+Photo models (teammates' development records, translated without changing their content)
+----------------------------------------------------------------------
+New: write posts with the help of an uploaded photo (2026-11-26)
+Recognition improvement experiment: the baseline weights are kept and photo_tags_improved is run separately.
+Training continues from the group's self-trained baseline, without loading external pretrained vision weights:
+   .\.venv\Scripts\python.exe -m scratch.photo_train --run photo_tags_improved --resume --device cuda --batch-size 32 --learning-rate 0.00015 --balanced --ema --steps 16000 --minutes 10
+This command needs the group's baseline checkpoint at artifacts/photo_tags_improved/last.pt first.
+--balanced gives half of the sampling chances to positive samples of a random class and keeps ordinary random sampling for the other half.
+--ema keeps an exponential moving average with 0.99 decay for parameters and floating-point statistics, used for validation and inference; the raw training weights are saved separately for resuming.
+Compare/install: .\.venv\Scripts\python.exe -m scratch.photo_compare --promote
+Replacement is decided only by validation macro F1, and the original baseline is backed up to artifacts/photo_tags_baseline.
+The new auto-suggestion thresholds are chosen only on the validation set: at least 5 correct suggestions and precision ≥0.7, preferring higher recall.
+This is an empirical rule on a limited validation set and does not guarantee the same precision on user photos; unsupported classes are never auto-checked.
+The report also records the independent test-set F1, mAP and the actual auto-suggestion precision/recall; see comparison.json.
+The test set is used only for the final report, not for model selection or threshold tuning. 80 classes are still supported, and manual correction is always available.
+Improvement results: trained to step 16000, the validation set selected step 13500, and val macro F1 rose from 0.309848 to 0.348583.
+On the same 500 test photos: macro F1 0.241992 → 0.268075; micro F1 0.344377 → 0.374310.
+mAP over the 79 classes with positive samples: 0.243107 → 0.274530 (classes without positive samples are excluded from the AP average).
+The old page's actual auto-check policy had precision/recall 0.47125/0.24901;
+the new model with validation thresholds has 0.61085/0.17107; precision went up but recall went down, so it is not better in every respect.
+Auto-suggestions still have to be checked one by one. The limits of the 64×64 input and small network remain, especially for small objects and rare classes.
+The current best.pt is the improved weight; the old version is in artifacts/photo_tags_baseline, and the full comparison is in
+artifacts/photo_tags_improved/comparison.json. The first-round historical results are kept below for comparison.
+
+Under the post box, open "Start from a photo" and choose a still JPEG/PNG/WebP (at most 8 MB and 20 million pixels),
+click to recognize, check or edit the object labels, add background such as the activity and relationships, then generate three editable post versions.
+All 80 official COCO object classes are supported and can be filtered by name; this is not a guarantee of accuracy on 80 classes.
+The new model is the randomly initialized RGB CNN in scratch/photo_tags.py, independent of the original six-class doodle CNN.
+No pretrained ResNet, CLIP, vision encoder or external image-understanding API is used.
+Labels come from the official human annotations in instances_train2017/val2017; they are not guessed from captions or generated by an LLM.
+It reuses the existing COCO images and the 20000/500/500 split; the model input is 64×64 and cannot reliably recognize all small objects.
+It only classifies whether objects are present (multi-label); it does not detect positions, counts, identities, friendships, activities such as barbecues or travel, or places.
+Human confirmation is a required step; information beyond the labels is added by the user. Qwen only receives the confirmed text and never sees the image.
+Images are uploaded only to the local machine and processed in memory; they are not written to files or sent to external services.
+The post is replaced only when you click "Use this version" on the page; after that you can continue with meme recommendations, rewriting and images.
+
+Prepare labels (no new download is needed if you already have the COCO images and annotations_trainval2017.zip):
+   .\.venv\Scripts\python.exe -m scratch.photo_prepare
+CPU training:
+   .\.venv\Scripts\python.exe -m scratch.photo_train --steps 5000 --minutes 10
+With the user's permission, a small-batch GPU run is possible (this path disables cuDNN on this machine to avoid the earlier driver problems):
+   .\.venv\Scripts\python.exe -m scratch.photo_train --resume --device cuda --batch-size 32 --steps 10000 --minutes 5
+--resume needs an existing last.pt; drop it for the first training run. Training/evaluation defaults to the CPU.
+artifacts/photo_tags/last.pt is saved atomically every batch, and best.pt is saved by validation macro F1.
+Create artifacts/photo_tags/STOP to stop after the current batch is saved, and delete STOP before resuming.
+Checkpoints contain the model, optimizer, data fingerprint and CPU/optional CUDA random states, and support resuming across CPU and GPU.
+Evaluate: .\.venv\Scripts\python.exe -m scratch.photo_train --evaluate
+The 80 per-class thresholds are chosen only on the validation set; the test set separately reports macro/micro F1 and per-class precision/recall.
+With the old weights, a suggested label had to reach max(0.6, validation threshold); the new weights use the validation suggestion thresholds above, at most five. Classes with fewer than 100 training positives or fewer than 5 validation positives
+are marked as low-sample and are not auto-checked; these are conservative interaction rules, not confidence calibration or an accuracy guarantee.
+Model quality still needs to be evaluated on real user photos. The old model Release v1 does not include this new photo model.
+First-round results on this machine: 5000 steps completed, step 3900 selected on validation; on 500 independent test photos,
+80-class macro F1=0.241992 and micro F1=0.344377, which shows the overall ability is still weak and is not the same as accuracy.
+The test set includes some classes with no or very few positives; per-class results are in artifacts/photo_tags/test_metrics.json.
+The page uses more conservative suggestion thresholds, so the auto-checked results are not the same configuration as the F1 above at validation thresholds.
+On the first fixed test photo, the model suggested a surfboard but missed the person, who had to be added by the user; this cannot be treated as mature automatic photo-based writing.
+The browser flow was verified end to end: upload, recognition, label filtering/adding, background notes, generating three versions and using a version.
+One of Qwen's candidates turned "resting at the beach" into "a beach vacation", which has no factual basis; this shows confirmed labels do not
+remove the language model's factual drift, and candidates still need human review and cannot be used for automatic publishing.
+photo_tags in GET /api/health returns the 80-class catalog and whether the weights exist.
+POST /api/photo-tags accepts raw image bytes with Content-Type image/jpeg, image/png or image/webp.
+POST /api/photo-post accepts labels, context, style and confirmed:true; it does not accept images.
+Restart the service after training or updating weights to clear the cache. Local inference is pinned to the CPU; the GPU is used only for explicitly started training.
+
+Daily-activity writing aid (2026-11-26)
+First-round results on this machine: the final choice is a randomly initialized BatchNorm CNN (1233017 parameters); the best checkpoint is batch 8200 and the last resumable state is batch 8580.
+On 1401 independent test images: nine-way classification (eight activities + other) accuracy=0.646681, macro F1=0.571414.
+On only the 667 photos belonging to the eight supported activities: top-1 accuracy=0.604198, eight-class macro F1=0.550783.
+It made a clear suggestion for 284/1401 photos (20.27% coverage), of which 219 were correct (77.11% suggestion precision). The rest are left as uncertain; not every photo can be judged automatically.
+The auto-suggestion thresholds were chosen on the validation set; suggestions are currently enabled for eating, running, cycling, clapping and hugging; drinking, sitting and using a laptop are not auto-suggested for now but can still be confirmed manually.
+The 80% validation target was not fully reached on the test set; the thresholds were not lowered or raised using the test results. The old 40-class model uses a different task and test set, so their accuracy is not compared directly.
+Both configurations were compared on the validation set only, and the selection process is saved in selection.json; the GroupNorm comparison weights/logs are kept in groupnorm_baseline/.
+8 test photos fixed in advance by label all passed a check through the real binary API; all results are kept in artifacts/daily_activity/demo/api_results.json, including misclassified samples and samples with no suggestion.
+
+Photo → self-trained whole-image activity CNN → user review/edit → the local Qwen writes three post versions.
+Eight supported activities: eating, drinking, running, cycling, clapping, sitting, using a laptop, hugging.
+This classifies the main activity of the whole photo; it is not per-person action detection and cannot infer the number of people, relationships or mood from the activity.
+The old Stanford40 per-person action classifier is disabled in default inference; its weights and evaluation are kept as an experiment record.
+The old person-counting/expression features are integrated into the unified analysis and shown under "Recognition details and people candidates"; they still need human review.
+
+Training data: https://huggingface.co/datasets/Bingsu/Human_Action_Recognition
+Only the labeled official HF train split (12600 images) is downloaded; that repository's test labels are all placeholder 0 and are not used for training or evaluation.
+The 8 activities above are taken from the 15 original activities, and the other 7 are merged into other; photos from the original COCO split with no identifiable person annotations are added as negatives.
+Preprocessing: 160×160 aspect-preserving resize with gray padding, keeping the whole photo; inference does not depend on person boxes or keypoints.
+Similarity groups are built with dHash64 Hamming distance ≤4 (including horizontal mirrors), keeping the highest-resolution image in each group; groups with conflicting activity labels are dropped.
+Then an 80/10/10 split stratified by the original 15 classes is made; COCO negatives keep the existing train/val/test boundaries and exclude similar photos.
+The actual train/val/test on this machine: 10729/1401/1401 images; each of the eight supported activities has about 663–671 training images.
+Similar-hash de-duplication cannot guarantee isolation by person identity or original website source, so the metrics still carry a data-bias risk.
+Cross-split pixels after the unified preprocessing were also audited: 0 identical photos; 9 cross-source near-hash hits, all checked pair by pair and found to be different photos (collisions caused by shared portrait padding/backgrounds).
+The data manifest records the source revision, original Parquet SHA256, sample sources, groups and split records.
+
+The model is a small randomly initialized residual CNN; no external vision weights are downloaded or loaded.
+Training samples the eight activities evenly and gives other negatives about 30% of the sampling; it uses light position/scale/flip/color augmentation, label smoothing and EMA.
+Validation macro F1 selects best.pt; for the BatchNorm configuration, normalization statistics matching the averaged weights are recomputed on a fixed set of 512 training images before validation.
+The first round also kept a GroupNorm + all-class balanced sampling configuration as a validation comparison; only the chosen configuration was tested independently.
+Internally there are 9 classes: 8 activities + other. other is only a training negative and does not cover all unknown photos.
+On the validation set, a single logit offset for other is first chosen from fixed candidate values to compensate for the difference between the sampling and the actual negative ratio.
+Then a suggestion threshold is chosen for each supported activity: at least 12 suggestions, empirical precision ≥0.8, and a gap ≥0.15 between the first and second class.
+Classes that do not meet these conditions are not auto-suggested; this is not confidence calibration and does not guarantee 80% correctness on user photos.
+Automatic analysis is enabled only when training, the independent test, the threshold record and best.pt correspond; otherwise you can still choose an activity manually to write.
+The activity must be checked and confirmed by the user, and the API also validates this. When only an activity is confirmed, no objects are required; the activity clue given to Qwen does not add the number of people or relationships automatically; the LLM draft may still add details that were not provided and must be checked.
+Photos are sent only to the local /api/photo-activity; Qwen receives the confirmed activity name/objects/background, never the image.
+With very few clues, Qwen may write only a short descriptive sentence; the user still needs to polish it or add background, and a natural draft without factual drift is not guaranteed.
+
+Prepare/train/evaluate:
    .\.venv\Scripts\python.exe -m pip install -r requirements-data.txt
    .\.venv\Scripts\python.exe -m scratch.activity_prepare
    .\.venv\Scripts\python.exe -m scratch.activity_train --device cpu --minutes 20 --steps 9000 --batch-size 24
    .\.venv\Scripts\python.exe -m scratch.activity_train --evaluate --device cpu
-当前本机默认 CPU，先前 GPU 曾出现执行故障，本轮不自动重试 GPU。
-本轮先比较两种配置，并对仍在提升的 BatchNorm 配置追加约 20 分钟 CPU 续训。
-每批原子更新 artifacts/daily_activity/last.pt，保存模型、EMA、优化器、学习率状态、随机状态与训练记录。
-已有权重需追加 --resume；创建 artifacts/daily_activity/STOP 可在完整批次后暂停，续训前移除 STOP。
-评估输出 artifacts/daily_activity/test_metrics.json 与 calibration.json。阈值只由验证集选择，测试集不参与调参。
-旧 models-v1 发布包不包含新日常活动权重。仅推理需要 best.pt、calibration.json、test_metrics.json 三个对应文件；续训另需 last.pt 与相同划分的数据。
-运行网页仍使用 python server.py。
+This machine currently defaults to the CPU; the GPU had execution failures before, so this round does not retry the GPU automatically.
+This round first compared two configurations and then gave the still-improving BatchNorm configuration about 20 more minutes of CPU training.
+artifacts/daily_activity/last.pt is updated atomically every batch, saving the model, EMA, optimizer, learning-rate state, random state and training record.
+Add --resume if weights already exist; create artifacts/daily_activity/STOP to pause after a complete batch, and remove STOP before resuming.
+Evaluation writes artifacts/daily_activity/test_metrics.json and calibration.json. Thresholds are chosen only on the validation set; the test set is not used for tuning.
+The old models-v1 bundle does not include the new daily-activity weights. Inference needs only the matching best.pt, calibration.json and test_metrics.json; resuming also needs last.pt and data with the same split.
+The web app is still started with python server.py.
 
-新增人物分析实验（2026-11-26）
-目标：人物候选框/人数估计 → 17 个人体关键点 → 每个人的动作与可见表情候选 → 人工核对 → 推文。
-与旧 80 类物体存在分类器不同，人数来自逐个框出的实例，不把 person 类分数当成人数。
-PersonPoseNet：随机初始化的残差 CNN + 两层特征融合 + 中心热图、边框、17 点坐标与可见性输出。
-多个人物经过峰值筛选与 IoU NMS；检测阈值只用验证集选，单次最多展示 10 个候选。
-“两个人同框”不等于朋友/情侣/合影；仅输出可能合影并要求用户确认，不推断人物身份或关系。
-基础举手/直立/屈膝姿态是基于预测关键点的几何规则，不伪称额外训练了这些动作标签。
-动作和表情使用独立随机初始化的残差 CNN，配合 EMA 权重；不加载预训练视觉权重。
-COCO：已准备 30000 训练 + 1000 验证 + 1000 测试；重新取原图，192×192 等比缩放补边。
-训练样本 80% 含人物，按 1/2/3/4/5+ 人分桶采样，20% 无人物；不改变验证/测试自然分布。
-使用官方非 crowd 人物框与关键点；输入尺寸下人物短边 <5 像素不参与目标，crowd 区域忽略。
-因此输出的是可分辨的人物候选数，不是拥挤人群的精确计数。评估中含 crowd 的图片不计人数误差。
-Stanford40：官方 40 类日常动作与人物框。按官方训练/测试划分，从训练每类留出 20% 验证；
-主体人物框加 15% 上下文裁剪为 128×128，精确像素去重时测试优先。
-FER2013：Hugging Face Jeneral/fer-2013 的自动转换 Parquet，仅读取字节与标签，不执行数据集脚本/pickle。
-精确像素去重，测试集优先，训练集另留 2500 条验证。没有人物身份标注，不能声称按身份隔离。
-表情七分类是数据集的外观类别，不是可验证的真实内心情绪。
-本机实际划分（train/val/test）：动作 3200/800/5532；表情 24442/2500/7092。
-首轮人物模型训练 20000 批，验证集选中第 19500 批；独立测试 1000 张照片。
-IoU≥0.5：precision=0.588595，recall=0.344048，F1=0.434260。
-无 crowd 测试照片的精确计数率=0.575130，人数 MAE=0.831088；
-其中两人照片 93 张，精确计数率仅 0.311828，仍不能可靠识别所有两人合影。
-匹配成功人物的 PCK@0.2=0.827220，仅针对已匹配的人物，不代表全图姿态成功率。
-当前主要失败是漏检；总体计数率包含大量无人照片，不能代替两人/多人照片结果。
-首轮动作模型验证集选中 6600 批；独立官方测试 5532 张裁剪人物图，
-top-1 accuracy=0.182574，top-3 accuracy=0.357737，macro F1=0.174779。
-当前动作识别很弱，只有少数高分候选可供参考，不能把“模型给出三个候选”当作可靠识别。
-首轮表情模型训练 7220 批，验证集选中 7200 批；独立测试 7092 张裁剪人脸，
-accuracy=0.526650，macro F1=0.480517。笑容类 F1=0.756360，其他类别仍明显混淆。
-这是已裁剪 FER 人脸上的结果，不等同于完整照片中每个人的表情分析成功率。
-仅在检测/关键点验证通过且双眼/鼻可见性足够、估计面部区域足够大时才尝试表情分类。
-动作和表情最高分不足 0.7 或与第二名分差不足 0.2 时显示不确定；这些阈值不是置信度校准。
-表情输入区域由人体关键点估计，不是可靠人脸检测器，仍可能误裁，必须人工核对。
+New person-analysis experiment (2026-11-26)
+Goal: person candidate boxes / person count → 17 body keypoints → per-person action and visible-expression candidates → human review → post.
+Unlike the old 80-class object-presence classifier, the count comes from individually boxed instances; the person class score is not treated as a count.
+PersonPoseNet: a randomly initialized residual CNN + two-layer feature fusion + outputs for a center heatmap, boxes, 17-point coordinates and visibility.
+Multiple people go through peak filtering and IoU NMS; the detection threshold is chosen only on the validation set, and at most 10 candidates are shown at once.
+"Two people in one frame" does not mean friends, a couple or a group photo; it only reports a possible group photo and asks the user to confirm, without inferring identities or relationships.
+Basic raised-hand/upright/bent-knee poses are geometric rules on predicted keypoints, not claimed to be extra trained action labels.
+Action and expression use independently, randomly initialized residual CNNs with EMA weights; no pretrained vision weights are loaded.
+COCO: 30000 training + 1000 validation + 1000 test images prepared; original images re-fetched and resized to 192×192 with padding.
+80% of training samples contain people, sampled in buckets of 1/2/3/4/5+ people, and 20% contain no people; the natural distribution of validation/test is unchanged.
+Official non-crowd person boxes and keypoints are used; people whose short side is <5 pixels at the input size are excluded from the targets, and crowd regions are ignored.
+So the output is the number of distinguishable person candidates, not an exact count of a crowd. Images with crowd are excluded from the count error in evaluation.
+Stanford40: the official 40 daily actions with person boxes. The official train/test split is used, with 20% of each training class held out for validation;
+the main person box plus 15% context is cropped to 128×128, and exact-pixel de-duplication gives priority to the test set.
+FER2013: the auto-converted Parquet of Hugging Face Jeneral/fer-2013; only bytes and labels are read, with no dataset scripts or pickle executed.
+Exact-pixel de-duplication with test-set priority, and 2500 training items held out for validation. There are no identity labels, so isolation by identity cannot be claimed.
+The seven expression classes are appearance categories of the dataset, not verifiable real inner emotions.
+Actual splits on this machine (train/val/test): action 3200/800/5532; expression 24442/2500/7092.
+The first person model trained for 20000 batches, with batch 19500 selected on validation; 1000 independent test photos.
+IoU≥0.5: precision=0.588595, recall=0.344048, F1=0.434260.
+On test photos without crowd, exact count rate=0.575130 and count MAE=0.831088;
+of these, 93 photos contain two people, with an exact count rate of only 0.311828, so it still cannot reliably recognize every two-person photo.
+PCK@0.2 for matched people=0.827220, only for matched people; it is not the pose success rate over whole images.
+The main current failure is missed detections; the overall count rate includes many photos without people and cannot stand in for two-person/multi-person results.
+The first action model selected batch 6600 on validation; on 5532 official cropped test person images,
+top-1 accuracy=0.182574, top-3 accuracy=0.357737, macro F1=0.174779.
+Action recognition is currently very weak; only a few high-scoring candidates are worth referring to, and "the model gave three candidates" cannot be treated as reliable recognition.
+The first expression model trained for 7220 batches, with batch 7200 selected on validation; on 7092 independent cropped test faces,
+accuracy=0.526650 and macro F1=0.480517. The smile class F1 is 0.756360; the other classes are still clearly confused.
+These are results on already-cropped FER faces and are not the success rate of expression analysis for each person in full photos.
+Expression classification is attempted only when detection/keypoint checks pass, both eyes/nose are visible enough and the estimated face region is large enough.
+When the top action or expression score is below 0.7, or less than 0.2 above the second, it is shown as uncertain; these thresholds are not confidence calibration.
+The expression input region is estimated from body keypoints, not a reliable face detector, so it may still be cropped wrongly and must be checked by a person.
 
-来源与数据准备：
+Sources and data preparation:
 https://cocodataset.org/#download
 https://vision.stanford.edu/Datasets/40actions.html
 https://huggingface.co/datasets/Jeneral/fer-2013
-HF 上也查阅了 detection-datasets/coco 与 Stanford40 镜像；当前人物/动作图片采用原始官方来源。
+The detection-datasets/coco and Stanford40 mirrors on HF were also reviewed; the current person/action images come from the original official sources.
    .\.venv\Scripts\python.exe -m pip install -r requirements-data.txt
    .\.venv\Scripts\python.exe -m scratch.people_prepare expression
    .\.venv\Scripts\python.exe -m scratch.people_prepare action
    .\.venv\Scripts\python.exe -m scratch.people_prepare people --train 30000 --val 1000 --test 1000 --size 192
-三个任务准备互不依赖，图片下载可复用本地缓存。标注文件与实际下载数、失败记录保存在各 manifest。
-训练入口（串行，每批原子存盘，可续训；本机本轮 GPU 出错后默认使用 CPU）：
+The three preparation tasks are independent, and image downloads can reuse the local cache. Annotation files, actual download counts and failure records are saved in each manifest.
+Training entry points (serial, atomic save every batch, resumable; after this round's GPU errors the default is the CPU):
    .\.venv\Scripts\python.exe -m scratch.people_train expression --minutes 15 --device cpu
    .\.venv\Scripts\python.exe -m scratch.people_train action --minutes 25 --batch-size 16 --device cpu
    .\.venv\Scripts\python.exe -m scratch.person_train --minutes 50 --batch-size 8 --device cpu
-以上是首次训练示例；已有权重时必须追加 --resume，程序不会覆盖现有训练进度。
-同一任务追加 --resume，从 last.pt 恢复模型、优化器、CPU/CUDA 随机状态；best.pt 按验证集选择。
-本机本轮动作 GPU 训练在第 2195 个已保存批次后出现 CUBLAS_STATUS_EXECUTION_FAILED，
-GPU 流程已停止且未连续重试。随后改用 CPU，先续训动作 10 分钟，再训练人物至多 50 分钟：
+These are first-training examples; if weights already exist you must add --resume, and the program will not overwrite existing training progress.
+Add --resume to the same task to restore the model, optimizer and CPU/CUDA random states from last.pt; best.pt is selected on the validation set.
+This round's action GPU training hit CUBLAS_STATUS_EXECUTION_FAILED after saved batch 2195;
+the GPU flow was stopped and not retried repeatedly. It then switched to the CPU, first resuming action for 10 minutes and then training the person model for up to 50 minutes:
    .\.venv\Scripts\python.exe -m scratch.people_recover
-people_recover 是本轮恢复脚本，启动前需已有动作 last.pt 和完整人物数据；不是首次安装的通用入口。
-原 GPU 错误日志与恢复状态在 artifacts/people_pipeline/。本轮未重试 GPU；scratch.people_run 是旧 GPU 流程，勿用于本机续训。
-artifacts/people_pipeline/STOP 可暂停整个新流程；已暂停后需显式删除 STOP 再续训。
-创建 artifacts/expression/STOP、artifacts/action/STOP 或 artifacts/person_pose/STOP 可暂停对应训练。
-这些模块完全独立于旧 photo_tags 检查点，旧模型与四模型 Release v1 都不包含新人物分析权重。
-独立测试：上面每条训练命令去掉 --minutes/--batch-size 并添加 --evaluate --device cpu。
-检测报告 IoU≥0.5 的 precision/recall/F1、人数 MAE/精确计数率、匹配人物的 PCK@0.2。
-此处不是 COCO 官方 AP/OKS 指标，不与官方榜单数值直接比较。
-UI 中“分析人物、动作与可见表情”只发送到本机 /api/photo-people，不调用外部图像理解 API。
-人物分析草稿需用户编辑/勾选确认后才会加入推文背景；Qwen 仍只接收文本。
-人物模型验证 F1<0.35 时接口拒绝自动输出人数；训练检查点存在不代表效果已合格。
-固定接口演示位于 artifacts/people_demo/：在模型输出前，按标注选择测试集中第一张含两人且有可见面部关键点的照片（COCO ID 91500）。
-本轮正确检出两个人，但动作首选分别为阅读、使用电脑，与照片中的游戏手柄活动不符，均标为不确定；表情也均不确定。
-这一张成功计数的样例不代表总体两人照片效果。analysis.json 保留实际接口输出；manual_facts_writing.json 是人工核对线索的写作检查，不能当作自动视觉输出。
+people_recover is this round's recovery script; it needs an existing action last.pt and the complete person data before starting, and is not a general entry point for a first install.
+The original GPU error log and recovery state are in artifacts/people_pipeline/. This round did not retry the GPU; scratch.people_run is the old GPU flow and must not be used to resume on this machine.
+artifacts/people_pipeline/STOP pauses the whole new flow; once paused, STOP must be deleted explicitly before resuming.
+Create artifacts/expression/STOP, artifacts/action/STOP or artifacts/person_pose/STOP to pause the corresponding training.
+These modules are fully independent of the old photo_tags checkpoint; neither the old model nor the four-model Release v1 includes the new person-analysis weights.
+Independent test: for each training command above, drop --minutes/--batch-size and add --evaluate --device cpu.
+Detection reports precision/recall/F1 at IoU≥0.5, count MAE/exact count rate, and PCK@0.2 for matched people.
+These are not the official COCO AP/OKS metrics and are not directly comparable with official leaderboard numbers.
+In the UI, "Analyze people, actions and visible expressions" sends data only to the local /api/photo-people and calls no external image-understanding API.
+Person-analysis drafts are added to the post background only after the user edits/checks and confirms them; Qwen still receives only text.
+When the person model's validation F1 is below 0.35, the API refuses to output a count automatically; the existence of a training checkpoint does not mean the quality is acceptable.
+The fixed API demo is in artifacts/people_demo/: before looking at model output, the first test-set photo with two people and visible face keypoints was chosen by annotation (COCO ID 91500).
+This round detected both people correctly, but the top actions were reading and using a computer, which do not match the game-controller activity in the photo, and both were marked uncertain; the expressions were also uncertain.
+This one correctly counted sample does not represent overall results on two-person photos. analysis.json keeps the actual API output; manual_facts_writing.json is a writing check on human-reviewed clues and cannot be treated as automatic visual output.
 
-
-历史模型发布说明（models-v1，仅供旧版本使用）
-下载本组已训练模型（组员无需重训）
-GitHub 源码不包含 artifacts/，这是刻意排除的大文件，不是训练成果缺失。
-四个自训模型的权重和训练记录通过 GitHub Release 单独提供：
-https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v1
-直接下载：
-https://github.com/TiantongZhang1/PostPalette/releases/download/models-v1/postpalette-models-v1.zip
-校验文件：
-https://github.com/TiantongZhang1/PostPalette/releases/download/models-v1/postpalette-models-v1.zip.sha256
-
-将 ZIP 放到包含 server.py 的项目根目录，在 PowerShell 执行：
-   Expand-Archive -LiteralPath .\postpalette-models-v1.zip -DestinationPath . -Force
-如果已经有自己训练的同名文件，先备份，避免覆盖。
-解压后应得到以下路径，不要再套一层 artifacts/：
-   artifacts/emotion/best.pt
-   artifacts/cnn/best.pt
-   artifacts/vae/best.pt
-   artifacts/prompt/best.pt
-包内还有 history.json、test_metrics.json、MODEL_INSTALL.txt、MODEL_MANIFEST.json 与 VAE 采样图。
-可执行 Get-FileHash .\postpalette-models-v1.zip -Algorithm SHA256，与同页 .sha256 内容核对。
-v1 ZIP SHA-256：a5f5543d4a2c0ddda8f477a4e6f75518883a75ba4f585df2907bc89720295b3a
-四份原检查点已在 main 提交 bf48e58 的模型结构上通过 CPU 严格加载检查。
-按下方说明安装依赖并运行 server.py；已经运行的服务须重启，以清除旧模型缓存。
-Qwen 权重需另行下载或配置缓存；GPT 生图 API 密钥需各自配置，均不在本包中。
-本包不包含原始数据、暂停的 scene 模型或其他实验分支的 GAN 权重。
-模型指标和质量限制见包内说明；尤其不能把 CNN 分类准确率当作贴纸生成质量。
-
-当前默认方案（2026-11-22）
-用户帖子 → 自训 GRU 注意力/复制编码器解码器 → 可编辑提示词 → OpenAI GPT Image API。
-本地所有推理和新增提示词训练固定使用 CPU，不启动 GPU。原 COCO 扩散训练保持暂停。
-课程边界：按小组当前选择接入 GPT 生图；课件列出 ChatGPT 等 LLM，但未明确图像能力的例外。
-因此本 README 不宣称教授已批准外部生图，也不把 API 输出计作从零训练的图像模型成果。
-
-新增：上传照片辅助写推文（2026-11-26）
-识别改进实验：保留基线权重，独立运行 photo_tags_improved。
-从本组自训基线继续训练，不加载外部预训练视觉权重：
-   .\.venv\Scripts\python.exe -m scratch.photo_train --run photo_tags_improved --resume --device cuda --batch-size 32 --learning-rate 0.00015 --balanced --ema --steps 16000 --minutes 10
-该命令需要先将本组基线检查点放到 artifacts/photo_tags_improved/last.pt。
---balanced 将一半采样机会分配给随机类别的正样本，另一半保持普通随机采样。
---ema 对参数和浮点统计采用 0.99 衰减的滑动平均，用于验证与推理；原始训练权重单独保存以续训。
-比较/安装：.\.venv\Scripts\python.exe -m scratch.photo_compare --promote
-只根据验证 macro F1 决定是否替换，原基线备份到 artifacts/photo_tags_baseline。
-新版自动建议阈值只从验证集选取：至少 5 个正确建议且 precision ≥0.7，优先提高 recall。
-这是有限验证集上的经验规则，不保证用户照片有相同精确率；无支持类别不自动勾选。
-报告同时记录独立测试集 F1、mAP 及实际自动建议 precision/recall，见 comparison.json。
-测试集只用于最终报告，不用于选模或阈值调参。支持的类别仍为 80 个，手动纠正始终保留。
-改进结果：训练至 16000 步，验证集选择 13500 步，val macro F1 从 0.309848 升至 0.348583。
-同一 500 张测试照片：macro F1 0.241992 → 0.268075；micro F1 0.344377 → 0.374310。
-79 个有正样本类别的 mAP：0.243107 → 0.274530（无正样本类别不纳入 AP 平均）。
-旧页面实际自动勾选策略 precision/recall 为 0.47125/0.24901，
-新模型加验证阈值策略为 0.61085/0.17107；精确率提高但召回下降，不是各方面同时改善。
-自动建议仍须逐项核对。64×64 输入和小型网络的限制仍在，尤其是小物体与少样本类别。
-当前 best.pt 是改进后的权重；旧版在 artifacts/photo_tags_baseline，完整比较在
-artifacts/photo_tags_improved/comparison.json。历史初轮结果保留在下文用于对照。
-
-在帖子框下展开“从照片开始写推文”，选择静态 JPEG/PNG/WebP（最多 8 MB、2000 万像素），
-点击识别，检查/修改物体标签，补充活动、人物关系等背景，然后生成三个可编辑推文版本。
-支持 COCO 官方全部 80 类物体，中英文名称可筛选；不是 80 类准确率保证。
-新模型是 scratch/photo_tags.py 的随机初始化 RGB CNN，独立于原六类涂鸦 CNN。
-没有使用预训练 ResNet、CLIP、视觉编码器或外部图像理解 API。
-标签来自官方 instances_train2017/val2017 人工标注，不从描述猜标签、不由 LLM 生成标签。
-复用现有 COCO 图片及 20000/500/500 数据划分；模型输入 64×64，无法可靠辨认所有小物体。
-只做多标签物体存在分类，不检测位置、数量、身份、朋友关系、烧烤/旅行等活动或地点。
-人工确认是必要步骤；标签之外的信息由用户补充。Qwen 只收到确认后的文字，不会看到图片。
-图片只上传到本机并在内存中处理，不写入文件、不发送到外部服务。
-页面“使用此版本”才会替换帖子，之后可继续梗图推荐、改写和配图。
-
-准备标签（已有 COCO 图片和 annotations_trainval2017.zip 时无需再下载）：
-   .\.venv\Scripts\python.exe -m scratch.photo_prepare
-CPU 训练：
-   .\.venv\Scripts\python.exe -m scratch.photo_train --steps 5000 --minutes 10
-经用户允许后可用小批量 GPU（本机此路径禁用 cuDNN，避免此前驱动问题）：
-   .\.venv\Scripts\python.exe -m scratch.photo_train --resume --device cuda --batch-size 32 --steps 10000 --minutes 5
---resume 需要已有 last.pt；首次训练去掉此参数。训练/评估设备默认 CPU。
-每批原子保存 artifacts/photo_tags/last.pt，按验证 macro F1 保存 best.pt。
-创建 artifacts/photo_tags/STOP 可在当前批次保存后停下，续训前删除 STOP。
-检查点含模型、优化器、数据指纹、CPU/可选 CUDA 随机状态，支持 CPU/GPU 间续训。
-评估：.\.venv\Scripts\python.exe -m scratch.photo_train --evaluate
-80 个逐类阈值仅从验证集选取；测试集独立报告 macro/micro F1 与逐类 precision/recall。
-旧权重默认建议标签须达到 max(0.6, 验证阈值)，新权重使用上文验证集建议阈值，最多五个。训练正样本 <100 或验证正样本 <5 的类别
-标记为样本少且不自动勾选；这些是保守交互规则，不是置信度校准或准确率保证。
-模型效果仍需查看实际用户照片并评估。旧模型 Release v1 不包含这个新增照片模型。
-本机初轮结果：完成 5000 步，验证集选中第 3900 步；独立测试 500 张照片，
-80 类 macro F1=0.241992、micro F1=0.344377，说明整体能力仍偏弱，不等同于准确率。
-测试集包含部分无正样本/极少正样本类别，逐类结果见 artifacts/photo_tags/test_metrics.json。
-页面采用更保守的建议阈值，因此自动勾选结果与上述验证阈值下的 F1 不是同一配置。
-固定的首张测试照片中模型建议了冲浪板，但漏掉人物，需要用户补选，不能当作成熟自动看图写作。
-浏览器已验证上传、识别、标签筛选/补选、补充背景、生成三个版本与使用版本的完整流程。
-Qwen 的某个候选把“海边休息”改成了“海边度假”，后者没有事实依据，说明确认标签并不能
-消除语言模型的事实偏移；候选仍需人工审阅，不能作为自动发布流程。
-GET /api/health 的 photo_tags 返回 80 类目录与是否存在权重。
-POST /api/photo-tags 接收原始图片二进制，Content-Type 为 image/jpeg、image/png 或 image/webp。
-POST /api/photo-post 接收 labels、context、style、confirmed:true，不接收图像。
-训练/权重更新后重启服务清除缓存。本机推理固定 CPU，GPU 只用于显式启动的训练。
-
-帖子扩写与参考检索（2026-11-25）
-在帖子输入框下的“完善帖子”选择扩写、幽默或简洁，点击“生成 3 个版本”。
-本地 Qwen 直接处理中文/英文，在 CPU 上返回三个可编辑版本；不调用付费 API、不新增训练。
-提示模型保留事实，但这不是事实一致性保证，必须检查人物、地点、数字等细节。
-点击“使用此版本”替换当前帖子，并清除旧推荐/图片/提示词，避免旧结果与新文本不对应。
-“恢复替换前原文”只保存本次页面内最近一次替换前的内容，不会把帖子写入磁盘。
-
-“找相似参考”检索 content/reference_posts.json 中的 24 条 AI 编写示例。
-这些是项目示例，不是真实用户帖子，不来自互联网搜索，不宣称是组员原创数据。
-采用中日韩统一汉字区中文连续二/三字片段与英文单词的 TF-IDF 余弦相似度。
-中文与英文关键词共同索引，属于词面检索；未使用预训练 Embedding、Sentence-BERT 或自训语义模型。
-页面显示匹配词、来源说明和分数；没有足够词面匹配时返回空结果，不补造来源。
-这是流程验证用的小型检索基线，尚不代表开放场景语义检索质量。
-可在 JSON 中加入经过授权的参考文本，维护唯一 id、topic、text、keywords 及相应来源信息，重启服务更新索引。
-目前文件内统一的示例来源标签仅适用于 AI 示例；接入其他来源前需同步调整逐条来源字段和展示逻辑。
-POST /api/rewrite {"post":"...","style":"expand|humor|concise"} 返回三个版本和模型说明。
-POST /api/references {"post":"..."} 返回前三条词面匹配及参考库说明；此接口无模型依赖、不联网。
-课程对应：扩写是允许的 LLM 应用；TF-IDF 为检索基线，不计作新增神经网络课程主题。
-
-快速使用
-1. 已有虚拟环境则跳过安装，首次安装按下文环境安装说明操作。
-2. 复制配置：Copy-Item .env.example .env
-   在本机编辑 .env，填写 OPENAI_API_KEY。不要发到聊天、截图、Git 或组员压缩包里。
-   默认 POSTPALETTE_IMAGE_MODEL=gpt-image-1.5，质量 medium，可改 low/medium/high/auto。
-   环境变量优先于 .env；修改后重启服务。API 请求按用量计费，ChatGPT 订阅与 API 额度分开。
-3. .\.venv\Scripts\python.exe server.py
-   打开 http://127.0.0.1:8765/，输入帖子，点击“根据帖子生成提示词”。
-4. 检查模型草稿和可编辑提示词，点击“生成图片”，再下载 PNG。
-   提示词生成不调用付费 API；只有点击生图才发送当前提示词至 OpenAI。
-   中文先由本地 Qwen 翻译，可能较慢；英文直接进入自训模型。
-   页面允许手动输入提示词，用于与自训提示词做对照；这不计作自训模型输出。
-   GPT Image 不提供本项目可用的种子控制，种子仅适用于原涂鸦模式。
-
-提示词模型的真实训练内容
-scratch/prompt_model.py：随机词向量 + GRU Encoder/Decoder + 点积注意力 + 复制概率混合。
-没有加载预训练文本编码器、词向量或其他非 LLM 权重。
-scratch/prompt_train.py：CPU 上用 COCO 2017 人工描述做去噪序列生成，随机丢弃 0–20% 的词，
-部分输入加入 today I saw 等口语前缀，目标是完整的原描述。不是用 LLM 合成训练标签。
-沿用现有 20000/500/500 张照片对应的 train/val/test 描述，按 image ID 隔离划分。
-词表仅来自训练描述；验证集 token NLL 选 best.pt；独立测试集报告 NLL/perplexity。
-训练目标是照片描述去噪，尚不是人工标注的“社交帖子→最佳生图提示词”数据。
-因此对口语、抽象帖子和复杂新场景存在分布差异，可能重复、漏词和编造内容。
-模型最多读取前 39 个词。最终提示词明确保留完整英文原帖为事实依据，模型草稿仅供参考。
-解码在重复三词组合时提前结束以避免循环；这是显式解码规则，不是新的训练成果。
-最终提示词中的风格指令与事实优先规则是程序拼接，不伪称由模型学习得到。
-这版模型是新增研究模块，不能替代保留的 VAE/CNN 在课程中的相关实验。
-
-已有 data/coco/train.json、val.json、test.json 时可直接训练，不需要下载照片或生成 Qwen 特征：
-   .\.venv\Scripts\python.exe -m scratch.prompt_train --steps 3000 --minutes 10
-续训：
-   .\.venv\Scripts\python.exe -m scratch.prompt_train --resume --steps 6000 --minutes 10
-评估：
-   .\.venv\Scripts\python.exe -m scratch.prompt_train --evaluate
-每批原子更新 artifacts/prompt/last.pt，保存模型、优化器和随机状态；best.pt 根据验证集选择。
-设置 artifacts/prompt/STOP 文件可在一批结束后暂停，续训前删除此文件。
-首次准备数据沿用下文 COCO 准备流程。这个文本模块实际只读取 JSON 描述。
-训练权重更换后重启服务。NLL 降低并不证明生成图像更好，需做独立人工对照：
-固定同一个 API 模型、质量与风格，比较“原帖直接生图”与“自训提示词生图”。
-使用未用于训练/调参的真实帖子，多次生成，并评价人物、动作、地点匹配以及无依据细节。
-
-本机初始结果（2026-11-22，CPU）
-1146241 个参数，1200 步；训练描述 100007 条，独立测试描述 2501 条。
-第 1200 步验证 NLL 0.907317；测试 NLL 0.846904，perplexity 2.332414。
-测试结果见 artifacts/prompt/test_metrics.json，权重不提交 Git，需要另行共享。
-英文烧烤场景描述能基本复制保留；口语例句 Today I went to the beach ...
-曾输出 the to the beach with friends friends friends.，说明口语改写能力仍然不足。
-这版可作为可运行的实验基线，不能声称比直接使用原帖更好。页面保留原帖与草稿供核对。
-
-API 与验证
-GET /api/health 返回模型权重是否存在，以及图像 API 是否配置；不会返回密钥。
-POST /api/prompt {"post":"..."} 返回真实模型草稿、拼接提示词、训练步数和翻译标记。
-POST /api/gpt-image {"prompt":"..."} 返回 PNG；这是唯一外部图片生成入口。
-旧 /api/scene 已移除，避免意外启动本机 GPU。原模型、数据和检查点未删除。
-POST /api/suggest 和 /api/image 保留原梗图推荐与自训涂鸦功能。
-不自动重试付费图片请求，超时后请先检查 API 用量。一次只允许一个本服务的生图请求。
-离线检查：.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-真实付费 API 调用需用户本机配置有效 key；离线测试使用模拟响应，不代表已完成真实生图。
-OpenAI 官方接口说明：https://developers.openai.com/api/reference/resources/images/methods/generate
-
-以下为保留的历史实验与已有课程模块说明。
-
-历史实验分支（暂停，不是当前网页生图路径）：COCO 文本条件场景生成
-场景模型直接接收完整文字描述，目标是学习人物、物体、动作和环境的组合。
-使用 COCO 2017 人工照片描述。RGB U-Net、语言特征投影及两层条件 Encoder 均随机初始化，
-默认用规则允许的预训练 Qwen 提供语言特征。没有使用预训练 CLIP、VAE、视觉骨干或超分模型。
-Qwen 既用于描述的语言特征，也用于应用中的中文画面描述整理，不生成图片或图像模型权重。
-
-准备 COCO 数据：
-先将官方 annotations_trainval2017.zip 放入 data/coco/。
-官方下载页 https://cocodataset.org/#download
-有效 HTTPS 标注地址：
-https://s3.amazonaws.com/images.cocodataset.org/annotations/annotations_trainval2017.zip
-   .\.venv\Scripts\python.exe -m scratch.coco_prepare --train-images 20000 --val-images 500 --test-images 500
-下载图像时使用同一官方 S3 存储，保留每张图片的来源与许可 ID。
-训练子集取自 train2017。验证与测试是 val2017 中互不重叠的子集，
-不是 COCO 官方的无标签 test2017。图片做完整构图等比缩放与灰色补边，不用预训练预处理器。
-
-时间受限的 GPU 训练：
-   .\.venv\Scripts\python.exe -m scratch.coco_features --batch-size 64
-   .\.venv\Scripts\python.exe -m scratch.coco_train --width 64 --batch-size 32 --steps 100000 --hours 1.5
-第一行只运行允许的 Qwen 预计算语言特征，不训练 Qwen；第二行从零训练图像扩散网络。
---text-mode scratch 可做完全自训练语言条件的对照实验，默认 --text-mode qwen。
-开发机在同一进程从采样切回训练时出现过 cuDNN 执行错误，
-因此本机推荐使用分段启动器，每 1000 批结束进程，再从完整检查点启动下一段：
-   .\.venv\Scripts\python.exe -m scratch.run_scene_training --minutes 90 --batch-size 96
---minutes 是累计训练预算，会扣除检查点中已记录的训练时间；达到预算自动停止。
-每个 minibatch 仍然保存 last.pt，段末另外保存采样图与验证结果。
-本机进一步关闭了融合/Flash 注意力，使用标准 math SDP 和确定性 cuDNN 卷积。
-训练与采样串行运行，以减少此 Windows/Blackwell 环境下的 CUDA 执行异常。
---hours 限制本次训练循环时长，存盘、验证与采样可能再耗少量时间。
-需要续训时追加 --resume，使用同一数据与模型配置。
-场景训练默认 --checkpoint-every 1，每个 minibatch 完成后原子更新 artifacts/scene/last.pt，
-保存模型、EMA、AdamW 优化器、步数以及 Python/NumPy/PyTorch CPU/CUDA 随机状态。
-每个批次的损失记录在 artifacts/scene/batches.jsonl；每批更新同一个检查点文件。
---save-every 控制验证、best.pt 与采样图的间隔，默认 500 批；可改成 1000。
-每批完整存盘会增加 I/O 时间。若以后希望减小写入频率，可显式设置 --checkpoint-every 50。
-Ctrl+C 会在当前批次保存后正常退出，并保存一组采样图。
-也可创建 artifacts/scene/STOP 文件请求暂停。下次续训前删除这个 STOP 文件。
-一次只训练一小段的示例：
-   .\.venv\Scripts\python.exe -m scratch.coco_train --width 64 --batch-size 32 --session-batches 1000 --steps 100000 --hours 1.5
-接着训练下一段：
-   .\.venv\Scripts\python.exe -m scratch.coco_train --resume --session-batches 1000 --steps 100000 --hours 1.5
-续训默认沿用检查点中的 batch-size，seed 保持一致。显式传入新的 batch-size 可以调整显存使用，
-其后的批次会按新的大小采样，历史权重及优化器会保留。GPU 算子的非确定性可能造成微小数值差异。
-该模型只用于实验，初次 1–2 小时训练不能保证通用、写实或正确遵循复杂描述。
-原生图片为 64×64，界面放大显示不会增加真实细节。
-训练产物在 artifacts/scene/，EMA 模型用于采样。
-定期采样的四个提示词保存在 sample_prompts.json，使用相同初始噪声对比文字作用。
-早期快速 DDIM 采样出现明显噪声伪影，现默认使用完整 1000 步 DDPM 采样。
-随机采样图逐图记录 sampler 元数据；生成耗时会比原快速采样长。
-完成训练后：
-   .\.venv\Scripts\python.exe -m scratch.coco_evaluate
-测试集记录配对/错配文字的去噪误差和固定噪声的文字敏感度。
-这些指标不能证明图片美观或语义正确，需同时人工检查采样图。
-
-上述命令仅用于记录历史从零扩散实验。目前训练已暂停，不应直接运行这些 GPU 命令。
-当前网页使用本文件开头说明的 GPT Image 路径；涂鸦继续使用下面描述的 VAE/CNN。
-
-当前版本采用“预训练 LLM + 四个从零训练的模型”（情绪 Encoder、CNN、条件 VAE、条件 GAN），
-另有一个从零训练的提示词模型。
-准备代码和数据不等于模型已训练。查看 /api/health 可以确认训练权重是否存在。
-
-环境安装（Windows / Python 3.12 / PowerShell）
-1. 在 PostPalette 文件夹打开终端。
-2. python -m venv .venv
-3. NVIDIA CUDA 环境先安装适配的 PyTorch，例如本项目开发机：
-   .\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cu128
-4. .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
-仅准备数据和检查，不训练
-   .\.venv\Scripts\python.exe -m scratch.prepare
-   .\.venv\Scripts\python.exe -m scratch.check
-prepare 不导入 PyTorch，不加载模型。check 只做 CPU 前向与数据检查，不做反向传播或更新权重。
-准备脚本会下载 GoEmotions 和六类 QuickDraw，每类先取 8000 个样本。
-数据位于 data/，训练产物位于 artifacts/，均不提交 Git。
-数据已准备好时直接运行 check；再次 prepare 会按相同规则重建数据。
-
-下面的命令会真正开始训练，请在 GPU 空闲并决定开始时执行
-   .\.venv\Scripts\python.exe -m scratch.train cnn --epochs 12
-   .\.venv\Scripts\python.exe -m scratch.train vae --epochs 40
-   .\.venv\Scripts\python.exe -m scratch.train emotion --epochs 15
-GAN 需要先训练好 CNN，因为它按验证集上 CNN 认出目标类别的比例来挑选检查点：
-   .\.venv\Scripts\python.exe -m scratch.train gan --epochs 40
-建议依次执行。emotion/cnn/vae 的默认设备为 CUDA，CPU 训练可添加 --device cpu。
-gan 的默认设备是 CPU，模型只有约 73 万参数，本机一轮约 18 秒，不需要 GPU。
-gan 的默认学习率是 2e-4（DCGAN/ACGAN 常用值），与其他三个任务的 0.001 不同；
-显式传入 --lr 可覆盖，检查点记录的是本次实际使用的值。
-gan 不支持 --evaluate：生成器没有有意义的测试集损失，不要为了形式统一制造一个会被误引用的指标。
-改看 artifacts/gan/samples.png，以及 artifacts/gan/history.json 里逐轮的验证可识别率。
-该可识别率只说明 CNN 是否认得出这一类，不衡量美观，也不代表 GAN 与 VAE 孰优孰劣；
-GAN 按这个指标选检查点，VAE 按验证损失选，两者的选模口径本就不同。
-CNN 在 GAN 训练中只做前向，不参与生成器的反向传播。
-以上 epoch 数是起始配置，效果和耗时需首次训练后评估。
-续训示例：
-   .\.venv\Scripts\python.exe -m scratch.train vae --epochs 60 --resume
-续训保持原数据、seed、学习率和 batch size。last.pt 保存最后完整 epoch，
-best.pt 按验证集选择。中断发生在 epoch 中间时，从上一个完整 epoch 继续。
-每次新训练从随机权重初始化，文本词表只从训练集构建，不加载外部词向量。
-
-训练后单独评估（这些命令不更新权重）
-   .\.venv\Scripts\python.exe -m scratch.train cnn --evaluate
-   .\.venv\Scripts\python.exe -m scratch.train vae --evaluate
-   .\.venv\Scripts\python.exe -m scratch.train emotion --evaluate
-测试集不参与训练和选模。评估结果写入各任务的 test_metrics.json。
-emotion 报告 macro/micro F1 和各类别 F1，CNN 报告准确率和 macro F1，
-VAE 报告每张图的 BCE、KL 和归一化总损失。VAE 的评估重建使用潜变量均值，
-用于检查重建而非完整的生成质量评估。history.json 保存逐轮训练/验证指标与耗时。
-VAE 的 samples.png 显示固定随机种子的先验采样，行顺序对应六个数据类别。
-CNN 类别置信度仅衡量类别识别倾向，美观程度需另做人工评价。
-
-2026-11-21 本机首轮训练结果
-CNN 训练 12 轮，测试集 4800 张，准确率 0.963958，macro F1 为 0.964001。
-情绪 Encoder 训练 15 轮，按验证 macro F1 选中第 8 轮，测试集 5421 条，
-macro F1 为 0.548626，micro F1 为 0.598926。后期有过拟合，情绪判断仍会出错。
-条件 VAE 训练 40 轮，测试集归一化重建加 KL 损失为 0.263622，
-每张图 BCE 为 179.712589，KL 为 26.966696。这些数值不代表准确率。
-采样图位于 artifacts/vae/samples.png，仍有模糊、变形和类别混淆。
-三个模型均由 scratch/networks.py 随机初始化，训练权重及原始记录保存在 artifacts/。
-
-2026-11-25 条件 GAN 首轮训练结果（CPU）
-729096 个可训练参数（生成器侧 552897，判别器侧 176199），40 轮共约 723 秒，
-平均每轮约 18 秒，batch size 128，lr 2e-4，seed 2026。训练分两段完成，中途续训一次。
-验证集可识别率第 1 轮 0.4192，第 10 轮 0.8104，第 16 轮达到最高 0.8335，
-此后在 0.7840–0.8290 之间波动，第 40 轮为 0.7840。best.pt 因此取自第 16 轮。
-可识别率是用已训练的 CNN 在验证集上算的，衡量 CNN 能否认出目标类别，
-不衡量美观，也不构成与 VAE 的优劣比较——两者的选模口径本就不同。
-GAN 的损失与生成质量没有单调关系，所以选检查点用的是这个指标而不是损失。
-采样图位于 artifacts/gan/samples.png，六行分别对应六个类别，每行内部有明显差异，
-没有出现模式崩溃；猫耳、杯柄、花茎等结构基本成形，线条仍然潦草，细节不稳定。
-
-启动应用
-   .\.venv\Scripts\python.exe server.py
-打开 http://127.0.0.1:8765/。Ctrl+C 停止服务。
-情绪 Encoder、CNN 和 VAE 在 CPU 上推理。Qwen 默认也在 CPU 上推理。
-当前版本固定使用 CPU；此前的 POSTPALETTE_LLM_DEVICE=cuda 设置不再生效。
-训练完成或权重更换后重启服务，清除进程内模型缓存。
-缺少权重时页面显示“等待模型训练”。取消情绪辅助可使用仅 Qwen 的梗图推荐，
-生成涂鸦需要 CNN，以及所选画法对应的 VAE 或 GAN 训练产物；
-未训练的画法在页面上会提示该模型尚未训练，其余功能不受影响。
-
-使用流程
-1. 输入帖子或点击“试用示例”，推荐梗图。
-2. Qwen 返回三张 Imgflip 梗图、一个涂鸦类别和可编辑/复制的英文配文。
-3. 六类涂鸦可手动选择：笑脸、猫、咖啡杯、太阳、花、生日蛋糕。
-4. “生成模型”可选条件 VAE 或条件 GAN，两种都是本机从零训练、在 CPU 上推理。
-   两者共用同一套流程：各生成 16 个候选，CNN 按目标类别分数选一个，再上色排版。
-   同一个种子在同一种画法下可复现；换画法会得到不同的图。
-5. 选择颜色、种子以及配图/透明贴纸，生成并下载 PNG。
-图像生成使用 28×28 的模型输出，放大并排版为 512×512。配文单独复制，
-不作为生成模型输入，也不会自动写进 PNG。颜色和透明背景通过普通图像处理实现。
-
-课程主题与模块
-- Transformer Encoder：随机初始化的两层 Encoder + 训练集词表及随机词向量，
-  在 GoEmotions 合并后的八类情绪上训练，采用多标签 BCE 损失。
-- LLM：Qwen/Qwen2.5-1.5B-Instruct，是本机唯一加载外部预训练权重的模型。
-  处理中文翻译、候选梗图排序、涂鸦类别选择和短配文。
-  新版场景图片另外调用外部预训练 GPT Image API，必须明确披露这部分使用情况。
-- Traditional GenAI（VAE）：随机初始化条件 VAE，在 QuickDraw 六类图像上训练，
-  用 BCE 重建损失与 KL 正则学习可按类别采样的潜空间。
-- Traditional GenAI（GAN）：随机初始化条件 GAN（ACGAN），在同一份 QuickDraw 六类数据
-  和同一份划分上训练。判别器有真假与六类两个输出头，生成器用翻转标签的对抗损失加分类损失。
-  这是网页上可选的第二种涂鸦画法，不是用来和 VAE 比较优劣的对照实验。
-- CNN：独立随机初始化的卷积分类器，识别六类涂鸦。VAE 与 GAN 每次都生成 16 个候选，
-  CNN 按目标类别分数排序选出一个。三者共用固定的数据划分。
-
-数据来源与处理记录
-GoEmotions（Google Research，Apache-2.0）
+Data sources and processing records
+----------------------------------------------------------------------
+GoEmotions (Google Research, Apache-2.0)
 https://github.com/google-research/google-research/tree/master/goemotions
-保留官方 train/dev/test 边界，删除完全相同的标准化文本，测试/验证优先保留。
-将 28 个原标签按 scratch/config.py 合并成八组，保留多标签。
-这种标签合并是项目设计选择，八组任务指标不能直接和原始 28 类榜单比较。
-情绪输出是模型分数，未经置信度校准。
+The official train/dev/test boundaries are kept; exact duplicate normalized texts are removed, with test/validation kept first.
+The 28 original labels are merged into eight groups according to scratch/config.py, keeping multiple labels.
+This label merge is a project design choice, so metrics for the eight-group task cannot be compared directly with the original 28-class leaderboard.
+Emotion outputs are model scores without confidence calibration.
 
-Quick, Draw!（Google Creative Lab，CC BY 4.0）
+Quick, Draw! (Google Creative Lab, CC BY 4.0)
 https://github.com/googlecreativelab/quickdraw-dataset
 https://creativecommons.org/licenses/by/4.0/
-从官方 28×28 位图流式读取每类前 8000 张，全局去除完全相同的位图，
-每类打乱后按 80/10/10 划分 train/val/test。这是前缀抽样，未覆盖完整数据分布。
-类别顺序为 smiley face、cat、coffee cup、sun、flower、birthday cake。
-每份 manifest.json 保存来源 URL、下载内容哈希、样本数、时间和划分规则。
-训练权重记录数据指纹、随机初始化标记、训练步数、配置和验证历史。
-这两个数据集没有帖子—梗图相关性标签，梗图相关性需要另建人工评估样例。
+The first 8000 images per category are streamed from the official 28×28 bitmaps, exact duplicate bitmaps are removed globally,
+and each category is shuffled and split 80/10/10 into train/val/test. This is prefix sampling and does not cover the full data distribution.
+The category order is smiley face, cat, coffee cup, sun, flower, birthday cake.
+Each manifest.json records the source URL, a hash of the downloaded content, the sample count, the time and the split rule.
+Trained weights record the data fingerprint, random-initialization flag, training steps, configuration and validation history.
+Neither dataset has post-to-meme relevance labels; meme relevance needs a separate human evaluation set.
 
-梗图来源
-https://imgflip.com/api
-完整公开热门模板目录、历史缓存及内置快照合并参与推荐，用途标注和主题词检索后由 Qwen 排序。
-目录请求失败时使用上次缓存或内置快照，缩略图仍需联网。不向 Imgflip 发送帖子内容。
-图片显示来源链接，数据集许可不等同于第三方梗图图片许可。
+Sharing the project
+----------------------------------------------------------------------
+When sharing the source, exclude .env, .venv, .model-cache, data, artifacts and __pycache__.
+To reproduce, the team downloads the models-v2 bundle directly (see section 1.2); there is no need to prepare data or train again.
+Other pretrained weights left in an old .model-cache are not used by the current code.
 
-Chrome 扩展
-保持服务运行在默认端口 8765。在 chrome://extensions/ 开启开发者模式，
-加载 extension/ 文件夹。在普通网页选中文字，再点 PostPalette 图标。
-浏览器设置页等特殊页面可直接在工作台粘贴文字。
 
-分享项目
-分享源码时排除 .env、.venv、.model-cache、data、artifacts 和 __pycache__。
-团队复现需要运行数据准备与训练，或单独共享本组训练产物及其 manifest/history。
-旧版 .model-cache 中的其他预训练权重不会被当前代码使用。
+======================================================================
+6. Historical experiment (paused): COCO text-conditioned scene diffusion
+======================================================================
+
+This part is paused. It is not the image-generation path of the current web app, and the main code does not call it. The code is in scratch/experiments/,
+and the reasons for pausing are in scratch/experiments/README.md. The old /api/scene endpoint has been removed; the original models, data and checkpoints were not deleted.
+All module paths changed from scratch.coco_* to scratch.experiments.coco_*.
+
+The scene model takes the full text description directly, aiming to learn combinations of people, objects, actions and settings.
+It uses human COCO 2017 photo captions. The RGB U-Net, language-feature projection and two-layer conditioning Encoder are all randomly initialized,
+and by default the rule-permitted pretrained Qwen provides the language features. No pretrained CLIP, VAE, vision backbone or super-resolution model is used.
+Qwen only provides language features of the descriptions and does not generate images or image-model weights.
+
+Prepare COCO data (also the training data source of the prompt GRU):
+First put the official annotations_trainval2017.zip in data/coco/.
+Official download page https://cocodataset.org/#download
+Valid HTTPS annotation URL:
+https://s3.amazonaws.com/images.cocodataset.org/annotations/annotations_trainval2017.zip
+   .\.venv\Scripts\python.exe -m scratch.experiments.coco_prepare --train-images 20000 --val-images 500 --test-images 500
+Images are downloaded from the same official S3 storage, keeping each image's source and license ID.
+The training subset comes from train2017. Validation and test are non-overlapping subsets of val2017,
+not the official unlabeled COCO test2017. Images are resized with the full composition preserved and gray padding, without a pretrained preprocessor.
+
+Time-limited GPU training:
+   .\.venv\Scripts\python.exe -m scratch.experiments.coco_features --batch-size 64
+   .\.venv\Scripts\python.exe -m scratch.experiments.coco_train --width 64 --batch-size 32 --steps 100000 --hours 1.5
+The first line only runs the permitted Qwen to precompute language features and does not train Qwen; the second trains the image diffusion network from scratch.
+--text-mode scratch runs a comparison with fully self-trained language conditioning; the default is --text-mode qwen.
+On the development machine, switching from sampling back to training in the same process caused cuDNN execution errors,
+so the segmented launcher is recommended on this machine: it ends the process every 1000 batches and starts the next segment from a full checkpoint:
+   .\.venv\Scripts\python.exe -m scratch.experiments.run_scene_training --minutes 90 --batch-size 96
+--minutes is a cumulative training budget that subtracts the training time already recorded in the checkpoint; it stops automatically when the budget is reached.
+last.pt is still saved every minibatch, and sample images and validation results are saved at the end of each segment.
+This machine also disables fused/Flash attention and uses the standard math SDP and deterministic cuDNN convolutions.
+Training and sampling run serially to reduce CUDA execution errors in this Windows/Blackwell environment.
+--hours limits this training loop's duration; saving, validation and sampling may take a little extra time.
+To resume, add --resume and use the same data and model configuration.
+Scene training defaults to --checkpoint-every 1: after each minibatch, artifacts/scene/last.pt is updated atomically,
+saving the model, EMA, AdamW optimizer, step and the Python/NumPy/PyTorch CPU/CUDA random states.
+Each batch's loss is recorded in artifacts/scene/batches.jsonl; every batch updates the same checkpoint file.
+--save-every controls the interval for validation, best.pt and sample images, 500 batches by default; it can be changed to 1000.
+Saving the full state every batch adds I/O time. To write less often later, set --checkpoint-every 50 explicitly.
+Ctrl+C exits normally after saving the current batch and also saves a set of samples.
+You can also create the file artifacts/scene/STOP to request a pause. Delete this STOP file before resuming.
+Example of training one short segment at a time:
+   .\.venv\Scripts\python.exe -m scratch.experiments.coco_train --width 64 --batch-size 32 --session-batches 1000 --steps 100000 --hours 1.5
+Then train the next segment:
+   .\.venv\Scripts\python.exe -m scratch.experiments.coco_train --resume --session-batches 1000 --steps 100000 --hours 1.5
+Resuming keeps the batch size in the checkpoint by default, and the seed stays the same. Passing a new batch size explicitly adjusts GPU memory use;
+later batches are sampled at the new size, and the existing weights and optimizer are kept. Non-deterministic GPU operators may cause tiny numerical differences.
+This model is for experiments only; an initial 1–2 hours of training cannot guarantee generality, realism or correctly following complex descriptions.
+The native images are 64×64; enlarging them in the interface does not add real detail.
+Training output is in artifacts/scene/, and the EMA model is used for sampling.
+The four prompts sampled periodically are saved in sample_prompts.json and use the same initial noise to compare the effect of the text.
+Early fast DDIM sampling had obvious noise artifacts; full 1000-step DDPM sampling is now the default.
+Random sample images record sampler metadata per image; generation takes longer than the old fast sampling.
+After training:
+   .\.venv\Scripts\python.exe -m scratch.experiments.coco_evaluate
+The test set records the denoising error for matched/mismatched text and the text sensitivity under fixed noise.
+These metrics cannot prove that images look good or are semantically correct; the samples must also be checked by a person.

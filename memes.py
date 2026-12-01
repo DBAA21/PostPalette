@@ -127,7 +127,7 @@ def load_catalog():
 def validate_exclusions(value):
     if (not isinstance(value, list) or len(value) > 120
             or any(not isinstance(item, str) or not re.fullmatch(r"[0-9]{1,20}", item) for item in value)):
-        raise ValueError("已看梗图列表必须是最多 120 个有效模板编号。")
+        raise ValueError("exclude_ids must be a list of at most 120 valid template ids.")
     return list(dict.fromkeys(value))
 
 

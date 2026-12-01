@@ -2,10 +2,10 @@
   "manifest_version": 3,
   "name": "PostPalette",
   "version": "0.1.0",
-  "description": "将选中的帖子文字带入本地 PostPalette 工作台。",
+  "description": "Send the selected post text to the local PostPalette workspace.",
   "permissions": ["activeTab", "scripting"],
   "action": {
-    "default_title": "在 PostPalette 中打开选中文字"
+    "default_title": "Open the selected text in PostPalette"
   },
   "background": {
     "service_worker": "background.js"

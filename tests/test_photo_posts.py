@@ -83,8 +83,8 @@ class PhotoPostTests(unittest.TestCase):
             writer.assert_not_called()
             result = write_photo_post(['person', 'pizza'], '和室友聚餐', 'concise', True)
             text = writer.call_args.args[0]
-            self.assertIn('人物', text)
-            self.assertIn('披萨', text)
+            self.assertIn('person', text)
+            self.assertIn('pizza', text)
             self.assertIn('和室友聚餐', text)
             self.assertNotIn('image', text)
             self.assertEqual(result['confirmed_labels'], ['person', 'pizza'])
