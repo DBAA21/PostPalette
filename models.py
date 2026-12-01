@@ -9,6 +9,7 @@ from threading import Lock
 
 from memes import load_catalog, shortlist, validate_exclusions
 from scratch.config import ARTIFACTS, CATEGORIES, EMOTIONS, encode
+from scratch.emotion import emotion_hint
 
 LLM = "Qwen/Qwen2.5-1.5B-Instruct"
 inference_lock = Lock()
@@ -231,9 +232,7 @@ def suggest(post, use_sentiment=True, exclude_ids=None):
                 classifier, checkpoint = trained_model("emotion")
                 tokens = torch.tensor([encode(post, checkpoint["vocabulary"])])
                 probabilities = classifier(tokens).sigmoid()[0]
-                index = int(probabilities.argmax())
-                sentiment = {"label": EMOTIONS[index], "score": float(probabilities[index]),
-                             "scores": dict(zip(EMOTIONS, probabilities.tolist()))}
+                sentiment = emotion_hint(probabilities.tolist(), EMOTIONS, checkpoint.get("thresholds"))
 
             candidates = shortlist(post, exclude_ids, catalog=catalog)
             instruction = (
