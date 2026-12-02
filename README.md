@@ -104,6 +104,78 @@ The [models-v3 release](https://github.com/TiantongZhang1/PostPalette/releases/t
 
 ## Quick start
 
+### Local vehicle refinement experiment
+
+**Local result, 2026-12-02:** the frozen-feature MLP and short final-stage CNN
+fine-tune did not meet the activation requirements. They remain experimental and
+are **not used by the app**. Original V3 weights were not replaced. Validation
+four-vehicle macro AP: baseline 0.4127, MLP 0.3803, fine-tune 0.4170; the latter
+did not improve car AP and was not accepted.
+
+The active improvement is a **validation-calibrated broad vehicle fallback**:
+when no exact vehicle subtype passes its suggestion rule, a derived
+`Vehicle (type uncertain)` clue can be suggested instead. It combines the four
+original self-trained scores, keeping the exact type unconfirmed. The aggregation
+and threshold were frozen on validation before independent testing. On 2000 test
+photos it added 53 broad vehicle suggestions, 46 correct (86.79% precision);
+these numbers apply only to those extra broad suggestions, not all photos or
+exact car recognition. The rule does not replace an already accepted exact type.
+`artifacts/vehicle_group/policy.json` stores the matching backbone hash and
+calibration; remove that file and restart to disable this fallback.
+The three small public calibration/audit JSON files in `artifacts/vehicle_group/`
+are versioned with the source so a checkout with the matching models-v3 weights
+can use the same rule; no training images or experimental weights are included.
+Reproduce its frozen calibration/audit with `python -m scratch.vehicle_group`,
+then `--evaluate`, then `--activate`. An existing candidate is not overwritten.
+The calibrated rule is disabled if an experimental exact-type head is enabled,
+because its score distribution would need separate calibration.
+
+The optional `vehicle_refiner` is a randomly initialized four-label MLP trained on
+the team's **frozen, self-trained PhotoTag V3 features**. It refines car, truck, bus
+and train scores without loading external pretrained vision weights or forcing
+co-occurring vehicle types into one exclusive class. Other object classes keep
+their original V3 scores. The original `photo_tags/best.pt` is preserved.
+
+Training uses official COCO train2017 instance labels, prioritizing hard vehicle
+examples and adding negative photos. Validation/test IDs are reconstructed from
+the original seed-2026 preparation; all 80 per-class counts are checked against
+the V3 checkpoint. Exact normalized-image duplicates across train/validation are
+removed, and the final test audit excludes exact duplicates seen in training or
+validation. IDs, backbone SHA-256, training records and the audit are retained.
+
+```powershell
+.\.venv\Scripts\python.exe -m scratch.vehicle_prepare --split train
+.\.venv\Scripts\python.exe -m scratch.vehicle_prepare --split val
+.\.venv\Scripts\python.exe -m scratch.vehicle_train --minutes 5 --epochs 80
+# Freeze model/threshold selection before preparing and evaluating test predictions:
+.\.venv\Scripts\python.exe -m scratch.vehicle_prepare --split test
+.\.venv\Scripts\python.exe -m scratch.vehicle_train --evaluate
+.\.venv\Scripts\python.exe -m scratch.vehicle_activate
+```
+
+The CPU trainer atomically saves `artifacts/vehicle_refiner/last.pt` after **every
+batch**; pass `--resume` to continue, or create `artifacts/vehicle_refiner/STOP` to
+pause after the current saved batch. Selection and class switches use validation
+AP; automatic-suggestion thresholds target validation precision of at least 0.8
+with at least 10 correct examples. The independent test is an acceptance audit,
+not a source of new thresholds or model settings. Failed audits do not activate
+the head. Runtime uses it only when `activated.json` exists and its base-model
+hash matches. Remove that activation file and restart to use plain V3 again.
+
+The photo panel now also shows the top unselected candidates explicitly as
+**uncertain**, with raw model scores. They are not included in writing until the
+user selects and confirms them. Scores are not correctness probabilities. These
+UI changes do not turn a weak prediction into a confirmed fact.
+
+The published models-v3 ZIP does not contain this experiment or its broad-group
+rule; use the source checkout's versioned calibration files. Future model
+bundles built by `scripts/build_model_bundle.py` include the optional head and
+activation/audit records only when it has been activated locally.
+Active broad-group calibration files are also included in future bundles.
+The short CNN experiment is reproducible with `python -m scratch.vehicle_finetune
+--minutes 4`; use `--resume` for existing progress. It saves every batch under
+`artifacts/vehicle_cnn/` and supports its own `STOP` file.
+
 **1. Install** (Python 3.12 recommended; 3.14 also works)
 
 ```bash

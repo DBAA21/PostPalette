@@ -43,17 +43,21 @@ const photoWorkflow = (() => {
   function positionLabel(label) {
     const input = label.querySelector("input");
     label.hidden = false;
-    byId(input.checked ? "photo-selected-tags" : "photo-other-tags").append(label);
+    byId(input.checked ? "photo-selected-tags" : label.dataset.candidate ? "photo-candidate-tags" : "photo-other-tags").append(label);
   }
 
   function showLabels(labels) {
     byId("photo-selected-tags").replaceChildren();
     byId("photo-other-tags").replaceChildren();
+    byId("photo-candidate-tags").replaceChildren();
+    const candidates = new Set(labels.filter((tag) => !tag.suggested && Number.isFinite(tag.score)).slice(0, 6).map((tag) => tag.id));
+    byId("photo-candidates-note").hidden = !candidates.size;
     for (const tag of labels) {
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "checkbox"; input.value = tag.id; input.checked = Boolean(tag.suggested);
-      label.append(input, tag.name);
+      if (candidates.has(tag.id)) label.dataset.candidate = "true";
+      label.append(input, tag.name + (Number.isFinite(tag.score) ? " · " + tag.score.toFixed(2) : ""));
       if (tag.score !== undefined) label.title = "Model score " + Math.round(tag.score * 100) + ", not a probability of being correct";
       positionLabel(label);
     }
@@ -188,7 +192,9 @@ const photoWorkflow = (() => {
       const message = completed === 3 ? "Analysis complete. Review the clues below and confirm them once."
         : completed ? "Available clues kept; some analyses are unavailable. See the details for reasons, or add clues manually."
         : "Automatic analysis is unavailable. Add clues manually to write a post.";
-      feedback(message, !completed); say(message, !completed);
+      const detail = message + (result.objects && !result.objects.predictions.some((tag) => tag.suggested)
+        ? " No objects passed the automatic suggestion rule. Possible matches below need your confirmation." : "");
+      feedback(detail, !completed); say(detail, !completed);
     });
   });
 

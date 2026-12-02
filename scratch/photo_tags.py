@@ -112,9 +112,11 @@ class PhotoTagCNN(nn.Module):
         else:
             raise ValueError(f"Unknown PhotoTag architecture: {architecture}")
 
-    def forward(self, images):
+    def encode(self, images):
         features = self.features(self.stem(images) if self.architecture == "residual_v3" else images)
         if self.architecture == "residual_v3":
-            pooled = torch.cat((features.mean((2, 3)), features.amax((2, 3))), dim=1)
-            return self.head(pooled)
-        return self.head(features)
+            return torch.cat((features.mean((2, 3)), features.amax((2, 3))), dim=1)
+        return features
+
+    def forward(self, images):
+        return self.head(self.encode(images))

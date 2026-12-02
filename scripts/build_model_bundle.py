@@ -24,6 +24,7 @@ from scratch.people_networks import ImageClassifier, PersonPoseNet
 from scratch.experiments.photo_diffusion import PhotoUNet
 from scratch.photo_tags import PhotoTagCNN
 from scratch.prompt_model import PromptWriter
+from scratch.vehicle_refiner import VehicleRefiner
 
 CURRENT = ("emotion", "cnn", "vae", "gan", "prompt", "photo_tags", "person_pose", "expression", "daily_activity")
 EXPERIMENTS = ("action", "scene")
@@ -46,6 +47,9 @@ def validate(task, payload):
         model = ImageClassifier(**record["config"])
     elif task == "daily_activity":
         model = ActivityCNN(**record["config"])
+    elif task == "vehicle_refiner":
+        assert record['base_sha256'] == sha256((ARTIFACTS/'photo_tags/best.pt').read_bytes()).hexdigest()
+        model = VehicleRefiner(**record['config'])
     else:
         model = PhotoUNet(**record["config"])
     model.cpu().eval().load_state_dict(record["ema"] if task == "scene" else record["model"], strict=True)
@@ -64,6 +68,9 @@ def validate(task, payload):
             tokens = (torch.zeros(1, config["length"], config["feature_dim"]) if config.get("feature_dim")
                       else torch.ones(1, config["length"], dtype=torch.long))
             output = model(torch.zeros(1, 3, record["size"], record["size"]), torch.ones(1), tokens)
+        elif task == "vehicle_refiner":
+            output = model(torch.zeros(1,3,128,128) if record['config'].get('strategy')=='cnn'
+                           else torch.zeros(1,record['config']['features']))
         else:
             size = {"photo_tags": int(record.get("config", {}).get("input_size", 64)),
                     "expression": 48, "action": 128}.get(task, record.get("size", 160))
@@ -72,6 +79,7 @@ def validate(task, payload):
             assert torch.isfinite(value).all(), task
     metadata = {key: record.get(key) for key in ("task", "initialization", "config", "size", "labels", "epoch", "step", "trained_updates", "data_hash")}
     metadata["parameters"] = sum(parameter.numel() for parameter in model.parameters())
+    if task == 'vehicle_refiner': metadata['base_sha256'] = record['base_sha256']
     return metadata, record.get("history", [])
 
 
@@ -84,7 +92,7 @@ def build(tasks, filename, commit, tag, experimental=False):
         files[f"artifacts/{task}/best.pt"] = payload
         models[task] = metadata
         # Small public training records only; never logs, user images or configs containing secrets.
-        for name in ("history.json", "test_metrics.json", "calibration.json", "selection.json", "validation_summary.json"):
+        for name in ("history.json", "test_metrics.json", "calibration.json", "selection.json", "validation_summary.json", "activated.json", "activation_audit.json"):
             path = directory / name
             if not path.exists():
                 continue
@@ -100,6 +108,12 @@ def build(tasks, filename, commit, tag, experimental=False):
         if task in ("vae", "gan"):
             files[f"artifacts/{task}/samples.png"] = (directory / "samples.png").read_bytes()
         print(f"Validated on CPU: {task}", flush=True)
+    if not experimental:
+        group = ARTIFACTS/'vehicle_group'
+        if (group/'policy.json').exists():
+            for name in ('policy.json','test_metrics.json','candidate.json'):
+                content=(group/name).read_bytes();json.loads(content)
+                files[f'artifacts/vehicle_group/{name}']=content
     manifest = {"tag": tag, "source_commit": commit, "source_repository": "https://github.com/TiantongZhang1/PostPalette",
                 "experimental": experimental, "models": models,
                 "validation": "weights_only CPU load, strict state_dict, finite forward output, per-file SHA-256 and ZIP CRC",
@@ -155,7 +169,8 @@ def main():
         parser.error("tag must contain only letters, numbers and hyphens")
     torch.set_num_threads(4)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    build(CURRENT, f"postpalette-{args.tag}.zip", commit, args.tag)
+    tasks = CURRENT + (("vehicle_refiner",) if (ARTIFACTS/'vehicle_refiner/activated.json').exists() else ())
+    build(tasks, f"postpalette-{args.tag}.zip", commit, args.tag)
     if args.include_experiments:
         build(EXPERIMENTS, f"postpalette-experiments-{args.tag.removeprefix('models-')}.zip", commit, args.tag, True)
 

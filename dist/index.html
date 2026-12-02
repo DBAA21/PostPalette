@@ -49,7 +49,9 @@
             <p class="field-label photo-label-title">Main objects</p>
             <div id="photo-tags" aria-label="Photo object clues">
               <div id="photo-selected-tags" class="photo-tag-list" aria-label="Selected objects"></div>
-              <p class="hint" id="photo-tags-empty">No objects selected yet. Expand below to add some.</p>
+              <p class="hint" id="photo-tags-empty">No objects confirmed. Review possible matches or add objects below.</p>
+              <p class="hint" id="photo-candidates-note" hidden>Possible matches below are uncertain and are not selected. Check only objects you can see. Scores are model outputs, not accuracy percentages.</p>
+              <div id="photo-candidate-tags" class="photo-tag-list" aria-label="Uncertain object candidates"></div>
               <details id="photo-more-tags">
                 <summary>Add or change objects</summary>
                 <label class="sr-only" for="photo-filter">Filter objects</label>

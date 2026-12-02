@@ -1,0 +1,11 @@
+{
+  "predictions": 53,
+  "correct": 46,
+  "precision": 0.8679245283018868,
+  "additional_vehicle_recall": 0.13372093023255813,
+  "images": 2000,
+  "exact_duplicates_excluded": 0,
+  "split": "independent test",
+  "threshold_source": "validation only",
+  "policy_sha256": "e252e347b7dc1e36507e03678c1ce523be6508a7ba650d63201038f11b3a93ac"
+}
