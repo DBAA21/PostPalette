@@ -5,7 +5,7 @@
 **Turn a social post — or a photo — into meme picks, polished drafts and hand-drawn-style doodles.**
 A local web workspace with a Chrome extension entry point. Everything except optional scene images runs on your CPU.
 
-[![Offline tests](https://github.com/DBAA21/PostPalette/actions/workflows/tests.yml/badge.svg)](https://github.com/DBAA21/PostPalette/actions/workflows/tests.yml)
+[![Offline tests](https://github.com/TiantongZhang1/PostPalette/actions/workflows/tests.yml/badge.svg)](https://github.com/TiantongZhang1/PostPalette/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.14-3776AB?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-CPU%20inference-EE4C2C?logo=pytorch&logoColor=white)
 ![Models](https://img.shields.io/badge/self--trained%20models-9-5936b8)
@@ -100,24 +100,24 @@ Every non-LLM network below was trained from random initialization by the team; 
 
 These are small models with clear limits; the numbers come from each model's held-out test split. See [README.txt](README.txt) for training setups, data splits and per-class results.
 
-The source remains backward-compatible with the models-v2 emotion and 64×64 object checkpoints. The calibrated Emotion behavior and PhotoTag V3 results require their corresponding updated `best.pt` files; weights are not stored in Git.
+The [models-v3 release](https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v3) contains the calibrated Emotion checkpoint and 128×128 PhotoTag V3 checkpoint used for the results above. The source remains backward-compatible with models-v2 checkpoints; weights are not stored in Git.
 
 ## Quick start
 
 **1. Install** (Python 3.12 recommended; 3.14 also works)
 
 ```bash
-git clone https://github.com/DBAA21/PostPalette.git && cd PostPalette
+git clone https://github.com/TiantongZhang1/PostPalette.git && cd PostPalette
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ```
 
-**2. Get the trained weights** — they are published as a [Release asset](https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v2), not in git.
+**2. Get the trained weights** — they are published as a [Release asset](https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v3), not in git.
 
 ```bash
-curl -LO https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip
-shasum -a 256 postpalette-models-v2.zip   # bcc09253a733ca089740cebe9908d8eda996e054517e88b044442d3883b9c7f7
-unzip -o postpalette-models-v2.zip 'artifacts/*' -d .
+curl -LO https://github.com/TiantongZhang1/PostPalette/releases/download/models-v3/postpalette-models-v3.zip
+shasum -a 256 postpalette-models-v3.zip   # 3504c35fe33878f0f0bd82dd4f18febd35d7b9f422f1e6d960513071703b96c8
+unzip -o postpalette-models-v3.zip 'artifacts/*' -d .
 ```
 
 **3. Run**
@@ -134,10 +134,10 @@ Open <http://127.0.0.1:8765/>. The first meme or rewrite request downloads Qwen 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-(Get-FileHash .\postpalette-models-v2.zip -Algorithm SHA256).Hash
-Expand-Archive -LiteralPath .\postpalette-models-v2.zip -DestinationPath .\models-v2-tmp -Force
-Copy-Item -Path .\models-v2-tmp\artifacts -Destination . -Recurse -Force
-Remove-Item -Recurse -Force .\models-v2-tmp
+(Get-FileHash .\postpalette-models-v3.zip -Algorithm SHA256).Hash
+Expand-Archive -LiteralPath .\postpalette-models-v3.zip -DestinationPath .\models-v3-tmp -Force
+Copy-Item -Path .\models-v3-tmp\artifacts -Destination . -Recurse -Force
+Remove-Item -Recurse -Force .\models-v3-tmp
 .\.venv\Scripts\python.exe server.py
 ```
 </details>

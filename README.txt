@@ -27,28 +27,28 @@ Windows (PowerShell):
 The first time you recommend memes or translate Chinese, Qwen/Qwen2.5-1.5B-Instruct (about 3 GB) is downloaded from Hugging Face
 and cached in .model-cache/.
 
-2. Download the group's trained models (models-v2, no retraining needed)
+2. Download the group's trained models (models-v3, no retraining needed)
 ----------------------------------------------------------------------
 The GitHub source does not include artifacts/. These large files are excluded on purpose; the training results are not missing.
 Neither git clone nor the source ZIP downloads the weights. All self-trained models for the current features are published separately on GitHub Releases:
-   Release page: https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v2
-   Model bundle: https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip
-   Checksum:     https://github.com/TiantongZhang1/PostPalette/releases/download/models-v2/postpalette-models-v2.zip.sha256
-v2 ZIP SHA-256: bcc09253a733ca089740cebe9908d8eda996e054517e88b044442d3883b9c7f7
+   Release page: https://github.com/TiantongZhang1/PostPalette/releases/tag/models-v3
+   Model bundle: https://github.com/TiantongZhang1/PostPalette/releases/download/models-v3/postpalette-models-v3.zip
+   Checksum:     https://github.com/TiantongZhang1/PostPalette/releases/download/models-v3/postpalette-models-v3.zip.sha256
+v3 ZIP SHA-256: 3504c35fe33878f0f0bd82dd4f18febd35d7b9f422f1e6d960513071703b96c8
 
 Download the ZIP into the project root that contains server.py. If you already have your own trained weights with the same names, back them up first; the commands below overwrite them.
 Extract only the artifacts/ part, so MODEL_INSTALL.txt and MODEL_MANIFEST.json from the bundle do not end up in the project root:
 
 macOS / Linux:
-   shasum -a 256 postpalette-models-v2.zip      # the output should match the SHA-256 above
-   unzip -o postpalette-models-v2.zip 'artifacts/*' -d .
+   shasum -a 256 postpalette-models-v3.zip      # the output should match the SHA-256 above
+   unzip -o postpalette-models-v3.zip 'artifacts/*' -d .
 (The .sha256 file uses Windows line endings, so shasum -c on macOS reports that the file cannot be found. Compare the printed hash directly instead.)
 
 Windows (PowerShell):
-   (Get-FileHash .\postpalette-models-v2.zip -Algorithm SHA256).Hash   # should match the SHA-256 above (case-insensitive)
-   Expand-Archive -LiteralPath .\postpalette-models-v2.zip -DestinationPath .\models-v2-tmp -Force
-   Copy-Item -Path .\models-v2-tmp\artifacts -Destination . -Recurse -Force
-   Remove-Item -Recurse -Force .\models-v2-tmp
+   (Get-FileHash .\postpalette-models-v3.zip -Algorithm SHA256).Hash   # should match the SHA-256 above (case-insensitive)
+   Expand-Archive -LiteralPath .\postpalette-models-v3.zip -DestinationPath .\models-v3-tmp -Force
+   Copy-Item -Path .\models-v3-tmp\artifacts -Destination . -Recurse -Force
+   Remove-Item -Recurse -Force .\models-v3-tmp
 
 After extraction you get the 9 current models at artifacts/<task>/best.pt. Do not nest another artifacts/ folder:
    emotion          Emotion Transformer Encoder              python -m scratch.train emotion
@@ -61,7 +61,7 @@ After extraction you get the 9 current models at artifacts/<task>/best.pt. Do no
    expression       Visible-expression CNN                   python -m scratch.people_train expression
    daily_activity   Whole-photo daily-activity CNN (with calibration.json)   python -m scratch.activity_train
 The bundle also contains training records, test metrics, the daily-activity model-selection record, VAE/GAN samples and a per-file SHA-256 manifest.
-The old action model and the paused scene model are in postpalette-experiments-v2.zip on the same page. That download is optional and not part of the current default features.
+The old action model and paused scene model remain in postpalette-experiments-v2.zip on the models-v2 release page. That download is optional and not part of the current default features.
 Only the original best.pt files are published (the optimizer state and metadata already in those checkpoints are kept); continuing from the latest batch also needs a local last.pt and the same data split.
 The old models-v1 bundle contains only the first 4 doodle/text models (no gan and no photo models) and does not cover all features of this version.
 The ZIP, .sha256, .manifest.json, MODEL_INSTALL.txt and MODEL_MANIFEST.json are in .gitignore,
@@ -217,7 +217,7 @@ Example preparation and training commands for the reorganized source tree:
    .\.venv\Scripts\python.exe -m scratch.photo_prepare
    .\.venv\Scripts\python.exe -m scratch.photo_train --run photo_tags_v3 --architecture residual_v3 --device cuda --batch-size 32 --steps 20000 --balanced --ema --no-cudnn
    .\.venv\Scripts\python.exe -m scratch.photo_compare --baseline-run photo_tags --candidate-run photo_tags_v3
-The models-v2 bundle still contains the compatible legacy object checkpoint and uncalibrated Emotion checkpoint. To reproduce the V3/calibrated behavior, install the corresponding updated `best.pt` files separately; Git does not contain weights.
+The models-v3 bundle contains the calibrated Emotion checkpoint and 128×128 residual_v3 PhotoTag checkpoint used for these results. The source still accepts the legacy models-v2 checkpoints, but those reproduce the older decision rule and 64×64 object model.
 
 What the prompt model was actually trained on
 scratch/prompt_train.py: denoising sequence generation on human COCO 2017 captions on the CPU; 0–20% of words are dropped at random,
@@ -448,7 +448,7 @@ Use real posts not used for training or tuning, generate several times, and rate
 Initial results on this machine (2026-11-22, CPU)
 1146241 parameters, 1200 steps; 100007 training captions and 2501 independent test captions.
 Validation NLL at step 1200 is 0.907317; test NLL 0.846904, perplexity 2.332414.
-Test results are in artifacts/prompt/test_metrics.json. Weights are not committed to Git and are provided in the models-v2 bundle (see section 1.2).
+Test results are in artifacts/prompt/test_metrics.json. Weights are not committed to Git and are provided in the models-v3 bundle (see section 1.2).
 An English barbecue scene description is mostly copied through; the conversational example "Today I went to the beach ..."
 once produced "the to the beach with friends friends friends.", which shows the conversational rewriting ability is still weak.
 This version is a runnable experimental baseline and cannot be claimed to be better than using the original post directly. The page keeps the original post and the draft for checking.
@@ -660,7 +660,7 @@ Neither dataset has post-to-meme relevance labels; meme relevance needs a separa
 Sharing the project
 ----------------------------------------------------------------------
 When sharing the source, exclude .env, .venv, .model-cache, data, artifacts and __pycache__.
-To reproduce, the team downloads the models-v2 bundle directly (see section 1.2); there is no need to prepare data or train again.
+To reproduce, the team downloads the models-v3 bundle directly (see section 1.2); there is no need to prepare data or train again.
 Other pretrained weights left in an old .model-cache are not used by the current code.
 
 
