@@ -197,6 +197,28 @@ Having preparation code and data does not mean a model has been trained; check /
 Course boundary: GPT image generation is integrated because the group currently chose it; the course materials list LLMs such as ChatGPT but do not explicitly allow image capabilities.
 This README therefore does not claim that the instructor approved external image generation, and API output is not counted as a from-scratch image-model result.
 
+Emotion multi-label decision update
+----------------------------------------------------------------------
+GoEmotions examples may have more than one label, while the old application exposed only the single highest score.
+The training/evaluation path now chooses one threshold for each of the eight emotion groups using only the validation split and stores those thresholds in the checkpoint.
+Inference returns at most the two highest-scoring labels that pass their own thresholds. If no label passes, the hint is marked uncertain; an old checkpoint without thresholds still uses 0.5 for every class.
+The model architecture, vocabulary and weights are unchanged. On the same epoch-8 weights and 5421-example independent test split, changing only the decision rule moved macro F1 from 0.548626 to 0.566510 and micro F1 from 0.598926 to 0.609687.
+This is a multi-label F1 improvement, not an accuracy or weight improvement. The best epoch and thresholds use the same validation split, so validation overfitting remains possible; the test split is not used to select checkpoints or thresholds.
+
+PhotoTag V3
+----------------------------------------------------------------------
+The new object model is a randomly initialized 128×128 residual CNN with GroupNorm, SiLU, four residual stages and combined global average/max pooling (1,968,368 parameters). It loads no pretrained vision weights.
+The application reads the architecture and input size from the checkpoint. Existing checkpoints without these fields continue through the legacy 64×64 path.
+Training supports AMP, EMA, warmup plus cosine decay, dynamic input size, a separate run directory and conservative class-balanced sampling. V3 automatic suggestions require at least 10 validation true positives and validation precision of at least 0.80; unsupported classes remain manual-only.
+The first V3 run used 19972/2000/2000 COCO images at 128×128 and selected step 13500 on validation. On the same independent 2000-image test split, macro F1 moved from 0.273903 to 0.320907, micro F1 from 0.339875 to 0.410751, and 80-class mAP from 0.237626 to 0.302828.
+At the validation-selected suggestion rule, test suggestion precision was 0.800310 and recall was 0.172219. These results do not make the model reliable for every photo; every suggested object still requires review.
+Example preparation and training commands for the reorganized source tree:
+   .\.venv\Scripts\python.exe -m scratch.experiments.coco_prepare --train-images 20000 --val-images 2000 --test-images 2000 --size 128 --workers 12
+   .\.venv\Scripts\python.exe -m scratch.photo_prepare
+   .\.venv\Scripts\python.exe -m scratch.photo_train --run photo_tags_v3 --architecture residual_v3 --device cuda --batch-size 32 --steps 20000 --balanced --ema --no-cudnn
+   .\.venv\Scripts\python.exe -m scratch.photo_compare --baseline-run photo_tags --candidate-run photo_tags_v3
+The models-v2 bundle still contains the compatible legacy object checkpoint and uncalibrated Emotion checkpoint. To reproduce the V3/calibrated behavior, install the corresponding updated `best.pt` files separately; Git does not contain weights.
+
 What the prompt model was actually trained on
 scratch/prompt_train.py: denoising sequence generation on human COCO 2017 captions on the CPU; 0–20% of words are dropped at random,
 some inputs get conversational prefixes such as "today I saw", and the target is the full original caption. Training labels are not synthesized by an LLM.
@@ -244,7 +266,7 @@ All clues are confirmed once. After changing the activity, objects or notes, the
 You can write with only manual notes; you do not have to force an uncertain activity or object just to pass the form.
 Photo drafts appear in the photo area and can be edited, copied, or sent with "Use this version" into the original post, meme recommendation and image flows.
 Photo drafts are written in English.
-This integrates the interaction and API only; no model was retrained, and the original model results, data sources and course boundary remain as recorded.
+This subsection describes the interface/API integration itself; the separately trained PhotoTag V3 update is documented above. The other photo models, data sources and course boundary remain as recorded.
 The old /api/photo-tags, /api/photo-activity and /api/photo-people endpoints are kept for standalone tests and old clients.
 The new photo interface script is dist/photo.js and the main app is dist/app.js; both are served by server.py without a build step.
 
@@ -623,7 +645,7 @@ https://github.com/google-research/google-research/tree/master/goemotions
 The official train/dev/test boundaries are kept; exact duplicate normalized texts are removed, with test/validation kept first.
 The 28 original labels are merged into eight groups according to scratch/config.py, keeping multiple labels.
 This label merge is a project design choice, so metrics for the eight-group task cannot be compared directly with the original 28-class leaderboard.
-Emotion outputs are model scores without confidence calibration.
+Emotion outputs are model scores rather than calibrated probabilities. Per-class decision thresholds are selected only on the validation split as described above.
 
 Quick, Draw! (Google Creative Lab, CC BY 4.0)
 https://github.com/googlecreativelab/quickdraw-dataset

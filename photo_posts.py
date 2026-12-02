@@ -4,14 +4,25 @@ from functools import cache
 
 from models import ModelError, inference_lock, rewrite_post
 from scratch.config import ARTIFACTS
-from scratch.photo_tags import LABELS, NAMES, PhotoTagCNN, decode_photo
+from scratch.photo_tags import LABELS, LEGACY_SIZE, NAMES, PhotoTagCNN, decode_photo
 from scratch.daily_activity import NAMES as ACTIVITY_NAMES
 
 
 def photo_status():
-    return {"ready": (ARTIFACTS / "photo_tags/best.pt").is_file(),
+    path = ARTIFACTS / "photo_tags/best.pt"
+    native_size = LEGACY_SIZE
+    architecture = None
+    if path.is_file():
+        try:
+            import torch
+            record = torch.load(path, map_location="cpu", weights_only=True)
+            native_size = int(record.get("config", {}).get("input_size", LEGACY_SIZE))
+            architecture = record.get("config", {}).get("architecture", "legacy")
+        except (ImportError, KeyError, OSError, RuntimeError, ValueError, TypeError):
+            pass
+    return {"ready": path.is_file(),
             "labels": [{"id": key, "name": NAMES[key]} for key in LABELS],
-            "device": "cpu", "native_size": 64}
+            "device": "cpu", "native_size": native_size, "architecture": architecture}
 
 
 @cache
@@ -30,11 +41,14 @@ def photo_model():
 
 
 def recognize_photo(content):
-    pixels = decode_photo(content)
+    # Validate before loading a checkpoint so malformed uploads receive the right error.
+    legacy_pixels = decode_photo(content, LEGACY_SIZE)
     import torch
     with inference_lock, torch.inference_mode():
         torch.set_num_threads(4)
         model, record = photo_model()
+        native_size = int(record.get("config", {}).get("input_size", LEGACY_SIZE))
+        pixels = legacy_pixels if native_size == LEGACY_SIZE else decode_photo(content, native_size)
         probabilities = model(torch.from_numpy(pixels)[None].float() / 255).sigmoid()[0].tolist()
         counts = record["manifest"]["splits"]
         predictions = []
@@ -52,7 +66,8 @@ def recognize_photo(content):
             if item["suggested"]:
                 selected += 1
                 item["suggested"] = selected <= 5
-        return {"predictions": predictions, "step": record["step"], "device": "cpu", "native_size": 64,
+        return {"predictions": predictions, "step": record["step"], "device": "cpu", "native_size": native_size,
+                "architecture": record.get("config", {}).get("architecture", "legacy"),
                 "notice": "This experimental CNN only predicts whether each of 80 object classes appears. It does not identify relationships, places, counts or activities. Scores are not calibrated; confirm each item."}
 
 

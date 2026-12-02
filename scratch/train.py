@@ -89,6 +89,27 @@ def classification_metrics(predicted, actual, multilabel):
     return metrics
 
 
+def select_emotion_thresholds(probabilities, actual):
+    """Choose one threshold per label using validation macro-F1 only."""
+    if probabilities.ndim != 2 or actual.shape != probabilities.shape:
+        raise ValueError("probabilities and targets must be matching [examples, labels] tensors")
+    choices = torch.linspace(0.05, 0.95, 91)
+    thresholds = []
+    truth = actual.bool()
+    for label in range(probabilities.shape[1]):
+        predicted = probabilities[:, label].unsqueeze(0) >= choices.unsqueeze(1)
+        target = truth[:, label].unsqueeze(0)
+        tp = (predicted & target).sum(1).float()
+        fp = (predicted & ~target).sum(1).float()
+        fn = (~predicted & target).sum(1).float()
+        f1 = 2 * tp / (2 * tp + fp + fn).clamp_min(1)
+        precision = tp / (tp + fp).clamp_min(1)
+        # Precision resolves equal-F1 ties; closeness to 0.5 makes the last tie deterministic.
+        quality = f1 + precision * 1e-6 - (choices - 0.5).abs() * 1e-8
+        thresholds.append(float(choices[int(quality.argmax())]))
+    return thresholds
+
+
 def calculate_loss(task, model, inputs, labels, beta, pos_weight, sample):
     if task == "vae":
         logits, mean, log_variance = model(inputs, labels, sample=sample)
@@ -103,10 +124,10 @@ def calculate_loss(task, model, inputs, labels, beta, pos_weight, sample):
 
 
 @torch.inference_mode()
-def evaluate(task, model, loader, device, pos_weight):
+def evaluate(task, model, loader, device, pos_weight, thresholds=None, tune_thresholds=False):
     model.eval()
     totals = {"loss": 0.0}
-    predictions, targets = [], []
+    predictions, probabilities, targets = [], [], []
     seen = 0
     for inputs, labels in loader:
         inputs, labels = inputs.to(device), labels.to(device)
@@ -117,11 +138,23 @@ def evaluate(task, model, loader, device, pos_weight):
         for name, value in details.items():
             totals[name] = totals.get(name, 0) + value * count
         if logits is not None:
-            predictions.append((logits.sigmoid() >= 0.5).cpu() if task == "emotion" else logits.argmax(1).cpu())
+            if task == "emotion":
+                probabilities.append(logits.sigmoid().cpu())
+            else:
+                predictions.append(logits.argmax(1).cpu())
             targets.append(labels.bool().cpu() if task == "emotion" else labels.cpu())
     metrics = {name: value / seen for name, value in totals.items()}
-    if predictions:
-        metrics.update(classification_metrics(torch.cat(predictions), torch.cat(targets), task == "emotion"))
+    if task == "emotion" and probabilities:
+        probability = torch.cat(probabilities)
+        target = torch.cat(targets)
+        if tune_thresholds:
+            thresholds = select_emotion_thresholds(probability, target)
+        thresholds = list(thresholds or [0.5] * probability.shape[1])
+        predicted = probability >= torch.tensor(thresholds).unsqueeze(0)
+        metrics.update(classification_metrics(predicted, target, True))
+        metrics["thresholds"] = thresholds
+    elif predictions:
+        metrics.update(classification_metrics(torch.cat(predictions), torch.cat(targets), False))
     return metrics
 
 
@@ -342,9 +375,25 @@ def main():
         positives = datasets["train"].tensors[1].sum(0)
         pos_weight = ((len(datasets["train"]) - positives) / positives.clamp_min(1)).clamp(1, 5).to(device)
     if args.evaluate:
-        metrics = evaluate(args.task, model, DataLoader(datasets["test"], batch_size=args.batch_size), device, pos_weight)
+        thresholds = checkpoint.get("thresholds") if args.task == "emotion" else None
+        threshold_source = None
+        if args.task == "emotion" and thresholds is None:
+            validation = evaluate(args.task, model, DataLoader(datasets["val"], batch_size=args.batch_size),
+                                  device, pos_weight, tune_thresholds=True)
+            thresholds = validation["thresholds"]
+            checkpoint["thresholds"] = thresholds
+            checkpoint["threshold_source"] = "validation macro-F1"
+            checkpoint["calibrated_at"] = datetime.now(timezone.utc).isoformat()
+            save_checkpoint(checkpoint_path, checkpoint)
+            threshold_source = "calibrated from validation during evaluation"
+        elif args.task == "emotion":
+            threshold_source = checkpoint.get("threshold_source", "checkpoint")
+        metrics = evaluate(args.task, model, DataLoader(datasets["test"], batch_size=args.batch_size),
+                           device, pos_weight, thresholds=thresholds)
         report = {"split": "test", "checkpoint_epoch": checkpoint["epoch"], "data_hash": data_hash,
                   "labels": EMOTIONS if args.task == "emotion" else CATEGORIES, "metrics": metrics}
+        if threshold_source:
+            report["threshold_source"] = threshold_source
         save_json(directory / "test_metrics.json", report)
         print(json.dumps(report, indent=2), flush=True)
         return
@@ -376,7 +425,8 @@ def main():
             total += float(loss.detach()) * len(inputs)
             seen += len(inputs)
             updates += 1
-        metrics = evaluate(args.task, model, DataLoader(datasets["val"], batch_size=args.batch_size), device, pos_weight)
+        metrics = evaluate(args.task, model, DataLoader(datasets["val"], batch_size=args.batch_size), device,
+                           pos_weight, tune_thresholds=args.task == "emotion")
         score = metrics.get("macro_f1", -metrics["loss"])
         improved = score > best_score
         best_score = max(best_score, score)
@@ -390,6 +440,9 @@ def main():
             "arguments": vars(args), "history": history, "best_score": best_score,
             "saved_at": datetime.now(timezone.utc).isoformat(),
         }
+        if args.task == "emotion":
+            checkpoint["thresholds"] = metrics["thresholds"]
+            checkpoint["threshold_source"] = "validation macro-F1"
         if improved:
             save_checkpoint(directory / "best.pt", checkpoint)
             if args.task == "vae":

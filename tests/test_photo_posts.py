@@ -61,6 +61,13 @@ class PhotoPostTests(unittest.TestCase):
         np.testing.assert_array_equal(image[:, 0, 0], [127, 127, 127])
         np.testing.assert_array_equal(image[:, 32, 32], [255, 0, 0])
 
+    def test_image_can_be_prepared_for_v3_resolution(self):
+        stream = BytesIO()
+        Image.new('RGB', (200, 100), (10, 20, 30)).save(stream, format='PNG')
+        image = decode_photo(stream.getvalue(), size=128)
+        self.assertEqual(image.shape, (3, 128, 128))
+        np.testing.assert_array_equal(image[:, 64, 64], [10, 20, 30])
+
     def test_transparency_is_composited_onto_gray(self):
         stream = BytesIO()
         Image.new('RGBA', (64, 64), (0, 0, 0, 0)).save(stream, format='PNG')

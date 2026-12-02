@@ -21,9 +21,9 @@ A local web workspace with a Chrome extension entry point. Everything except opt
 | | Feature | How |
 |---|---|---|
 | 🎭 | **Meme recommendations** | Picks 3 templates from a live Imgflip catalog (100+ templates, cached offline), writes a short caption and suggests a doodle category. "Refresh memes" never repeats a template within a round. |
-| 💬 | **Emotion-aware ranking** | A self-trained Transformer encoder reads the post's emotion (8 groups) and passes it to the ranker as a hint. |
+| 💬 | **Emotion-aware ranking** | A self-trained Transformer encoder returns up to two emotion groups using per-class thresholds selected on the validation split; if none pass, the hint is marked uncertain. |
 | ✍️ | **Polish your post** | Rewrites the post three ways — expand, humor or concise — with a local Qwen model, and finds similar example posts. |
-| 📷 | **Start from a photo** | One click analyzes objects (80 classes), the main activity, and people with visible expressions. You review the clues, then get three post drafts. |
+| 📷 | **Start from a photo** | One click analyzes objects (80 classes), the main activity, and people with visible expressions. The object pipeline supports the 128×128 residual V3 CNN and legacy 64×64 checkpoints. |
 | 🖍️ | **Doodle stickers** | A self-trained conditional VAE or GAN draws 16 candidates in one of six categories; a CNN picks the most recognizable one. Download as a cover or a transparent sticker. |
 | 🖼️ | **Scene images (optional)** | A self-trained GRU drafts an image prompt from the post; you edit it, then send it to the OpenAI GPT Image API. |
 | 🧩 | **Chrome extension** | Select text on any page, click the icon, and the workspace opens with that text. |
@@ -87,18 +87,20 @@ Every non-LLM network below was trained from random initialization by the team; 
 
 | Model | Task | Params | Data | Test result |
 |---|---|---:|---|---|
-| Emotion encoder | 8 emotion groups, multi-label | 1.81 M | GoEmotions | macro F1 0.549 |
+| Emotion encoder | 8 emotion groups, multi-label | 1.81 M | GoEmotions | macro F1 0.567 with validation thresholds |
 | Doodle CNN | 6-class doodle classifier | 0.17 M | Quick, Draw! | accuracy 0.964 |
 | Conditional VAE | Doodle generator | 1.10 M | Quick, Draw! | normalized loss 0.264 |
 | Conditional GAN | Doodle generator (ACGAN) | 0.73 M | Quick, Draw! | best validation recognizability 0.834 |
 | Prompt GRU | Post → image-prompt draft (attention + copy) | 1.15 M | COCO captions | perplexity 2.33 |
-| Object CNN | 80 COCO object classes, multi-label | 0.09 M | COCO | macro F1 0.268 |
+| Object CNN V3 | 80 COCO object classes, multi-label | 1.97 M | COCO | macro F1 0.321 |
 | Activity CNN | 8 everyday activities + other | 1.23 M | Human Action Recognition + COCO | accuracy 0.647 |
 | Person / pose net | People boxes + 17 keypoints | 0.60 M | COCO | F1 0.434 at IoU ≥ 0.5 |
 | Expression CNN | 7 visible-expression classes | 0.47 M | FER-2013 | accuracy 0.527 |
 | **Qwen2.5-1.5B-Instruct** | Translation, ranking, captions, rewrites | 1.5 B | pretrained | — |
 
 These are small models with clear limits; the numbers come from each model's held-out test split. See [README.txt](README.txt) for training setups, data splits and per-class results.
+
+The source remains backward-compatible with the models-v2 emotion and 64×64 object checkpoints. The calibrated Emotion behavior and PhotoTag V3 results require their corresponding updated `best.pt` files; weights are not stored in Git.
 
 ## Quick start
 
@@ -164,7 +166,7 @@ If a model is missing, the page says which file is absent and disables only that
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-98 offline tests cover the model wrappers, every API route, the meme catalog, photo analysis, rewriting and the GPT Image adapter (including that API keys never reach logs or responses). Trained models, Qwen, Imgflip and OpenAI are all mocked, so the suite needs no weights and no network. GitHub Actions runs it on every push and pull request.
+107 offline tests cover the model wrappers, calibrated Emotion decisions, PhotoTag V3 compatibility, every API route, the meme catalog, photo analysis, rewriting and the GPT Image adapter (including that API keys never reach logs or responses). Trained models, Qwen, Imgflip and OpenAI are all mocked, so the suite needs no weights and no network. GitHub Actions runs it on every push and pull request.
 
 ## Project layout
 

@@ -333,10 +333,17 @@ function recommendMemes(refresh = false) {
       if (result.category) category.value = result.category;
       clearImage();
     }
-    sentiment.textContent = result.sentiment
-      ? "Emotion model: " + (sentimentLabels[result.sentiment.label] || result.sentiment.label)
-        + " (model score " + Math.round(result.sentiment.score * 100) + "%)"
-      : result.emotion_requested && !result.emotion_used
+    const emotionResult = result.sentiment;
+    const emotionNames = emotionResult && !emotionResult.uncertain
+      ? (emotionResult.labels?.length ? emotionResult.labels : [emotionResult.label])
+        .map((label) => sentimentLabels[label] || label)
+      : [];
+    sentiment.textContent = emotionResult?.uncertain
+      ? "Emotion model: uncertain (no label passed its validation-selected threshold)."
+      : emotionResult
+        ? "Emotion model: " + emotionNames.join(" + ")
+          + " (top model score " + Math.round(emotionResult.score * 100) + "%)"
+        : result.emotion_requested && !result.emotion_used
         ? "Emotion model not used (weights missing); recommended with Qwen only."
         : "Emotion hint was not used for this recommendation.";
     const notices = result.notices || [];
