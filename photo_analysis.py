@@ -11,9 +11,9 @@ def analyze_photo(content):
     decode_photo(content)  # Reject invalid uploads before running any model.
     result = {'activity': None, 'objects': None, 'people': None, 'errors': []}
     for key, name, handler in (
-        ('activity', '活动', recognize_activity),
-        ('objects', '物体', recognize_photo),
-        ('people', '人物', analyze_people),
+        ('activity', 'Activity', recognize_activity),
+        ('objects', 'Objects', recognize_photo),
+        ('people', 'People', analyze_people),
     ):
         try:
             # Each model owns its inference lock; no enclosing lock or GPU work.
@@ -22,7 +22,7 @@ def analyze_photo(content):
             result['errors'].append({'module': key, 'name': name, 'message': str(error)})
         except Exception:
             logging.exception('Photo analysis module failed: %s', key)
-            result['errors'].append({'module': key, 'name': name, 'message': f'{name}分析暂不可用，可以手动补充线索。'})
+            result['errors'].append({'module': key, 'name': name, 'message': f'{name} analysis is unavailable; you can add clues manually.'})
     result['partial'] = bool(result['errors'])
-    result['notice'] = '线索仅在本机分析。请删除误识别、补充遗漏，统一核对后再生成推文。'
+    result['notice'] = 'Clues are analyzed on this machine only. Remove wrong items, add missing ones, then confirm everything before writing posts.'
     return result

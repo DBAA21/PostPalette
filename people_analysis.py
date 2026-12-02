@@ -9,17 +9,17 @@ from scratch.config import ARTIFACTS
 from scratch.photo_tags import decode_photo
 from scratch.people_networks import PersonPoseNet,ImageClassifier,detections
 
-ACTION_NAMES={'applauding':'鼓掌','blowing_bubbles':'吹泡泡','brushing_teeth':'刷牙','cleaning_the_floor':'清洁地面',
-'climbing':'攀爬','cooking':'做饭','cutting_trees':'砍树','cutting_vegetables':'切菜','drinking':'喝东西','feeding_a_horse':'喂马',
-'fishing':'钓鱼','fixing_a_bike':'修自行车','fixing_a_car':'修车','gardening':'园艺','holding_an_umbrella':'撑伞',
-'jumping':'跳跃','looking_through_a_microscope':'看显微镜','looking_through_a_telescope':'看望远镜','playing_guitar':'弹吉他',
-'playing_violin':'拉小提琴','pouring_liquid':'倒液体','pushing_a_cart':'推车','reading':'阅读','phoning':'打电话',
-'riding_a_bike':'骑自行车','riding_a_horse':'骑马','rowing_a_boat':'划船','running':'跑步','shooting_an_arrow':'射箭',
-'smoking':'吸烟','taking_photos':'拍照','texting_message':'发消息','throwing_frisby':'扔飞盘','using_a_computer':'使用电脑',
-'walking_the_dog':'遛狗','washing_dishes':'洗碗','watching_TV':'看电视','waving_hands':'挥手',
-'writing_on_a_board':'在板上写字','writing_on_a_book':'书写'}
-EXPRESSION_NAMES={'happy':'笑容倾向','neutral':'中性表情倾向','surprise':'惊讶样式表情','angry':'愤怒样式表情',
-                  'disgust':'厌恶样式表情','fear':'恐惧样式表情','sad':'悲伤样式表情'}
+ACTION_NAMES={'applauding':'applauding','blowing_bubbles':'blowing bubbles','brushing_teeth':'brushing teeth','cleaning_the_floor':'cleaning the floor',
+'climbing':'climbing','cooking':'cooking','cutting_trees':'cutting trees','cutting_vegetables':'cutting vegetables','drinking':'drinking','feeding_a_horse':'feeding a horse',
+'fishing':'fishing','fixing_a_bike':'fixing a bike','fixing_a_car':'fixing a car','gardening':'gardening','holding_an_umbrella':'holding an umbrella',
+'jumping':'jumping','looking_through_a_microscope':'looking through a microscope','looking_through_a_telescope':'looking through a telescope','playing_guitar':'playing guitar',
+'playing_violin':'playing violin','pouring_liquid':'pouring liquid','pushing_a_cart':'pushing a cart','reading':'reading','phoning':'on the phone',
+'riding_a_bike':'riding a bike','riding_a_horse':'riding a horse','rowing_a_boat':'rowing a boat','running':'running','shooting_an_arrow':'shooting an arrow',
+'smoking':'smoking','taking_photos':'taking photos','texting_message':'texting','throwing_frisby':'throwing a frisbee','using_a_computer':'using a computer',
+'walking_the_dog':'walking the dog','washing_dishes':'washing dishes','watching_TV':'watching TV','waving_hands':'waving',
+'writing_on_a_board':'writing on a board','writing_on_a_book':'writing in a book'}
+EXPRESSION_NAMES={'happy':'smile-like','neutral':'neutral-looking','surprise':'surprise-like','angry':'anger-like',
+                  'disgust':'disgust-like','fear':'fear-like','sad':'sadness-like'}
 
 
 def model_status():
@@ -30,10 +30,10 @@ def model_status():
 @cache
 def load_model(task):
     path=ARTIFACTS/task/'best.pt'
-    if not path.exists():raise ModelError('人物分析模型正在准备或训练，暂时不能自动分析。')
+    if not path.exists():raise ModelError('The people-analysis model is still being prepared or trained, so automatic analysis is unavailable.')
     record=torch.load(path,map_location='cpu',weights_only=True)
     if record.get('task')!=task or record.get('initialization')!='random' or record.get('step',0)<1:
-        raise ModelError('人物分析检查点缺少有效的自训记录。')
+        raise ModelError('The people-analysis checkpoint has no valid from-scratch training record.')
     model=PersonPoseNet() if task=='person_pose' else ImageClassifier(**record['config'])
     model.load_state_dict(record['model'],strict=True)
     return model.cpu().eval(),record
@@ -60,25 +60,25 @@ def classify(task,image):
 
 def pose_hint(points):
     if all(points[i][2]>.65 for i in (5,6,9,10)):
-        if points[9][1]<points[5][1] or points[10][1]<points[6][1]:return '可能有举手姿态'
+        if points[9][1]<points[5][1] or points[10][1]<points[6][1]:return 'possibly raising a hand'
     if all(points[i][2]>.65 for i in (11,12,13,14,15,16)):
         hips=np.mean([points[i][:2] for i in (11,12)],0);knees=np.mean([points[i][:2] for i in (13,14)],0)
         ankles=np.mean([points[i][:2] for i in (15,16)],0)
-        if abs(knees[1]-hips[1])<.65*abs(knees[0]-hips[0]) and ankles[1]>knees[1]:return '可能为坐姿或屈膝姿态'
-        if knees[1]>hips[1] and ankles[1]>knees[1] and abs(knees[0]-hips[0])<.4*(ankles[1]-hips[1]):return '可能为直立姿态'
+        if abs(knees[1]-hips[1])<.65*abs(knees[0]-hips[0]) and ankles[1]>knees[1]:return 'possibly sitting or kneeling'
+        if knees[1]>hips[1] and ankles[1]>knees[1] and abs(knees[0]-hips[0])<.4*(ankles[1]-hips[1]):return 'possibly standing'
     return None
 
 
 def analyze_people(content):
     decode_photo(content)  # Shared file-format, size and decompression validation.
     if not model_status()['person_pose']:
-        raise ModelError('人物检测的训练或独立评估尚未完成，请稍后再试。')
+        raise ModelError('People detection training or its held-out evaluation is not finished yet. Try again later.')
     with Image.open(BytesIO(content)) as original:
         rgba=ImageOps.exif_transpose(original).convert('RGBA')
         image=Image.alpha_composite(Image.new('RGBA',rgba.size,(127,127,127,255)),rgba).convert('RGB')
     with inference_lock,torch.inference_mode():
         torch.set_num_threads(4);model,record=load_model('person_pose');size=record['size']
-        if record['best_val']<.35:raise ModelError('人物检测模型的验证效果还不足，暂不输出人数；请继续训练或手动补充。')
+        if record['best_val']<.35:raise ModelError('The people detector does not meet the validation bar yet, so no count is reported; keep training or add the count manually.')
         people=detections(model(tensor(image,size)),size,record['threshold'])[0]
         scale=size/max(image.size);px=(size-round(image.width*scale))//2;py=(size-round(image.height*scale))//2
         result=[];truncated=False
@@ -108,7 +108,7 @@ def analyze_people(content):
             result.append({'number':len(result)+1,'box':[x1/image.width,y1/image.height,x2/image.width,y2/image.height],
                            'score':person['score'],'pose_hint':pose_hint(points) if pose_supported else None,'action':action,'expression':expression,'expression_region':face_region})
         count=len(result)
-        description=f'检测到{"至少 " if truncated else ""}{count} 个人物候选（可能漏检或重复）。'
-        if count==2:description+='两个人同框，是否为合影需要确认。'
+        description=f'Detected {"at least " if truncated else ""}{count} person candidate{"" if count==1 else "s"} (some may be missed or duplicated). '
+        if count==2:description+='Two people appear together; confirm whether this is a group photo.'
         return {'people':result,'count_estimate':count,'truncated':truncated,'summary':description,'step':record['step'],'device':'cpu',
-                'notice':'人数、姿态和表情均为候选结果。照片无法证明人物关系或真实内心情绪；看不清人脸时不分析表情。'}
+                'notice':'Counts, poses and expressions are only candidates. A photo cannot prove relationships or real feelings; expressions are skipped when faces are unclear.'}
