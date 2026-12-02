@@ -1,0 +1,33 @@
+{
+  "method": "noisy_or",
+  "threshold": 0.9806816577911377,
+  "validation_correct": 54,
+  "validation_predictions": 67,
+  "validation_precision": 0.8059701492537313,
+  "selection": "Maximum validation true positives at precision >= 0.8 and at least 20 correct; only when no exact subtype passes.",
+  "base_sha256": "b64e42cf4c644a2b153782d07f92e2ca4dc7d9e93919674b4ff7565a42ac0657",
+  "labels": [
+    "car",
+    "truck",
+    "bus",
+    "train"
+  ],
+  "subtype_thresholds": [
+    1.1,
+    1.1,
+    0.8999999999999998,
+    0.8249999999999998
+  ],
+  "scope": "derived broad group only; exact subtype remains uncertain",
+  "test": {
+    "predictions": 53,
+    "correct": 46,
+    "precision": 0.8679245283018868,
+    "additional_vehicle_recall": 0.13372093023255813,
+    "images": 2000,
+    "exact_duplicates_excluded": 0,
+    "split": "independent test",
+    "threshold_source": "validation only",
+    "policy_sha256": "e252e347b7dc1e36507e03678c1ce523be6508a7ba650d63201038f11b3a93ac"
+  }
+}

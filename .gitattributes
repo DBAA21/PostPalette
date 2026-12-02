@@ -1,0 +1,2 @@
+# Frozen calibration records use byte hashes; preserve them across platforms.
+artifacts/vehicle_group/*.json -text whitespace=cr-at-eol

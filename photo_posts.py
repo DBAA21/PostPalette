@@ -6,6 +6,9 @@ from models import ModelError, inference_lock, rewrite_post
 from scratch.config import ARTIFACTS
 from scratch.photo_tags import LABELS, LEGACY_SIZE, NAMES, PhotoTagCNN, decode_photo
 from scratch.daily_activity import NAMES as ACTIVITY_NAMES
+from vehicle_refinement import refine_objects, broad_vehicle
+
+FACT_NAMES = {**NAMES, 'vehicle': 'vehicle (exact type uncertain)'}
 
 
 def photo_status():
@@ -21,7 +24,8 @@ def photo_status():
         except (ImportError, KeyError, OSError, RuntimeError, ValueError, TypeError):
             pass
     return {"ready": path.is_file(),
-            "labels": [{"id": key, "name": NAMES[key]} for key in LABELS],
+            "labels": [{"id": key, "name": NAMES[key]} for key in LABELS]
+                      + ([{'id':'vehicle','name':'Vehicle (type uncertain)'}] if (ARTIFACTS/'vehicle_group/policy.json').exists() else []),
             "device": "cpu", "native_size": native_size, "architecture": architecture}
 
 
@@ -49,16 +53,26 @@ def recognize_photo(content):
         model, record = photo_model()
         native_size = int(record.get("config", {}).get("input_size", LEGACY_SIZE))
         pixels = legacy_pixels if native_size == LEGACY_SIZE else decode_photo(content, native_size)
-        probabilities = model(torch.from_numpy(pixels)[None].float() / 255).sigmoid()[0].tolist()
+        batch = torch.from_numpy(pixels)[None].float() / 255
+        features = model.encode(batch)
+        probabilities = model.head(features).sigmoid()[0]
+        gates = record.get('suggestion_thresholds', [max(0.6, value) for value in record['thresholds']])
+        refined_labels = []
+        if model.architecture == 'residual_v3':
+            probabilities, gates, refined_labels = refine_objects(features, probabilities, gates, batch)
+        probabilities = probabilities.tolist()
         counts = record["manifest"]["splits"]
         predictions = []
         for i, key in enumerate(LABELS):
             low_support = counts["train"]["positive_counts"][key] < 100 or counts["val"]["positive_counts"][key] < 5
-            threshold = record.get('suggestion_thresholds', [max(0.6, value) for value in record['thresholds']])[i]
+            threshold = gates[i]
             predictions.append({"id": key, "name": NAMES[key], "score": probabilities[i],
                                 "suggested": probabilities[i] >= threshold and not low_support,
                                 "auto_supported": threshold <= 1 and not low_support,
-                                "low_support": low_support})
+                                "low_support": low_support, "threshold": float(threshold),
+                                "refined": key in refined_labels})
+        group=broad_vehicle(predictions)
+        if group is not None:predictions.append(group)
         predictions.sort(key=lambda item: -item["score"])
         # Avoid filling the writing prompt with a long uncertain list.
         selected = 0
@@ -67,7 +81,7 @@ def recognize_photo(content):
                 selected += 1
                 item["suggested"] = selected <= 5
         return {"predictions": predictions, "step": record["step"], "device": "cpu", "native_size": native_size,
-                "architecture": record.get("config", {}).get("architecture", "legacy"),
+                "architecture": record.get("config", {}).get("architecture", "legacy"), "refined_labels": refined_labels,
                 "notice": "This experimental CNN only predicts whether each of 80 object classes appears. It does not identify relationships, places, counts or activities. Scores are not calibrated; confirm each item."}
 
 
@@ -81,7 +95,7 @@ def write_photo_post(labels, context, style, confirmed, activity=None, activity_
     if activity is None and activity_confirmed:
         raise ValueError("Choose an activity before confirming.")
     if (not isinstance(labels, list) or not 0 <= len(labels) <= 20
-            or any(not isinstance(key, str) or key not in NAMES for key in labels)):
+            or any(not isinstance(key, str) or key not in FACT_NAMES for key in labels)):
         raise ValueError("Confirm at most 20 photo object labels.")
     if not isinstance(context, str) or len(context) > 500:
         raise ValueError("Additional context must be 500 characters or fewer.")
@@ -92,7 +106,7 @@ def write_photo_post(labels, context, style, confirmed, activity=None, activity_
     if not isinstance(style, str) or style not in ("expand", "humor", "concise"):
         raise ValueError("Choose a valid post style.")
     labels = list(dict.fromkeys(labels))
-    facts = "Visible in the photo: " + ", ".join(NAMES[key] for key in labels) + ". " if labels else ""
+    facts = "Visible in the photo: " + ", ".join(FACT_NAMES[key] for key in labels) + ". " if labels else ""
     if activity is not None:
         facts += "The user confirmed the main activity in the photo: " + ACTIVITY_NAMES[activity] + ". This does not establish how many people there are or how they are related. "
     if context.strip():
